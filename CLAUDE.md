@@ -17,7 +17,7 @@ curl -fsSL https://github.com/bezmoradi/gopamin/releases/latest/download/install
 go install github.com/bezmoradi/gopamin@latest
 
 # Build a release locally (needs a clean tree; VERSION must equal constants.go's without the v)
-scripts/release.sh 1.3.0 /tmp/gopamin-dist
+scripts/release.sh 1.4.0 /tmp/gopamin-dist
 
 # Run commands
 gopamin version
@@ -170,7 +170,7 @@ Never break the real checkout. Copy it, break gopamin in the copy, and run the s
 d=$(mktemp -d /tmp/gopamin-break-XXXXXX)
 git ls-files -co --exclude-standard | tar -cf - -T - | tar -xf - -C "$d"
 cd "$d" && git init -q && git add -A && git -c user.name=x -c user.email=x@x commit -qm base
-sed -i.bak 's/v1.3.0/v1.3.1/' internal/commands/constants.go && rm internal/commands/constants.go.bak
+sed -i.bak 's/v1.4.0/v1.4.1/' internal/commands/constants.go && rm internal/commands/constants.go.bak
 sh proctor/env/run.sh 1 --only bas-001   # expect FAIL
 ```
 
@@ -206,7 +206,7 @@ Two more checks run on every pull request:
 
 Version is defined in `internal/commands/constants.go` (keep the `VERSION = "v…"` form: releases up to v1.2.0 read it from `main` for their update check, and the release workflow and `scripts/release.sh` read it too).
 
-Releases come from `.github/workflows/release.yml`; README's "Releasing" section lists the owner's steps. Bump `VERSION` on `main`, then the owner pushes a tag `vX.Y.Z` on that commit. The workflow refuses a tag pushed by anyone else, not on `main`, or not equal to `VERSION`; runs `scripts/release.sh`, which builds `gopamin-<version>-<os>-<arch>.tar.gz` for linux and darwin on amd64 and arm64 (`CGO_ENABLED=0 go build -trimpath`; each holds `gopamin`, `LICENSE`, `NOTICES.txt` and a `SHA256SUMS` of them), the third-party notices, a `SHA256SUMS`, and `install.sh` rendered from `scripts/install.sh` by `scripts/release-install.sh` with the version and the archives' SHA-256 sums; checks them (the linux/amd64 `gopamin version` must print the tag); signs build provenance with `actions/attest`; and drafts the release. The owner publishes the draft. `scripts/install.sh` is POSIX `sh`, refuses to run unrendered, and needs curl, tar, sha256sum or shasum, git and Go (`gopamin new` runs Go): Go 1.27.3 or later, or Go 1.21 or later when `go env GOTOOLCHAIN` is `auto` or `<name>+auto`, so Go switches to the go1.27.3 that generated `go.mod` files require (it then prints a note, not a stop; `local`, `path`, `<name>+path` and a bare `<name>` can't download, so they need 1.27.3); it installs into `${GOPAMIN_INSTALL_DIR:-$HOME/.local/bin}`. It has no switch to download from anywhere but the release: to try it locally, edit the `base=` line in a copy of a rendered script.
+Releases come from `.github/workflows/release.yml`; `docs/development.md` ("Releasing") lists the owner's steps. Bump `VERSION` on `main`, then the owner pushes a tag `vX.Y.Z` on that commit. The workflow refuses a tag pushed by anyone else, not on `main`, or not equal to `VERSION`; runs `scripts/release.sh`, which builds `gopamin-<version>-<os>-<arch>.tar.gz` for linux and darwin on amd64 and arm64 (`CGO_ENABLED=0 go build -trimpath`; each holds `gopamin`, `LICENSE`, `NOTICES.txt` and a `SHA256SUMS` of them), the third-party notices, a `SHA256SUMS`, and `install.sh` rendered from `scripts/install.sh` by `scripts/release-install.sh` with the version and the archives' SHA-256 sums; checks them (the linux/amd64 `gopamin version` must print the tag); signs build provenance with `actions/attest`; and drafts the release. The owner publishes the draft. `scripts/install.sh` is POSIX `sh`, refuses to run unrendered, and needs curl, tar, sha256sum or shasum, git and Go (`gopamin new` runs Go): Go 1.27.3 or later, or Go 1.21 or later when `go env GOTOOLCHAIN` is `auto` or `<name>+auto`, so Go switches to the go1.27.3 that generated `go.mod` files require (it then prints a note, not a stop; `local`, `path`, `<name>+path` and a bare `<name>` can't download, so they need 1.27.3); it installs into `${GOPAMIN_INSTALL_DIR:-$HOME/.local/bin}`. It has no switch to download from anywhere but the release: to try it locally, edit the `base=` line in a copy of a rendered script.
 
 `gopamin new` runs an **advisory, timed** update check (`internal/commands/version-checker.go`) against `https://api.github.com/repos/bezmoradi/gopamin/releases/latest`, which announces only a published release, the one `install.sh` installs (the Go module proxy would see a tag before its release is published). It sends `User-Agent: gopamin/<VERSION>`, reads at most 1 MiB, ignores a draft or prerelease, and prints a hint only when `tag_name` is `vMAJOR.MINOR.PATCH` and newer than `VERSION` (semver): the install command pointed at the running binary's folder, `go install …@<tag>`, and how to stop the check. It **never blocks** (3 s for the whole request), silently skips on any error, timeout or non-200, and is off when `GOPAMIN_NO_UPDATE_CHECK`, `CI` or `GITHUB_ACTIONS` is set. `version`/`help`/completion never run it.
 
