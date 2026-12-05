@@ -3,7 +3,7 @@ manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
   proctor: "0.8"
-  features: [cli, cli.command_timeout_deadline, cli.env_binding, cleanup, cleanup.unless_passed, environment, environment.checkout, environment.name, environment.prepare, invariants, matchers.excludes, matchers.matches, matchers.matches_numbers, paths.bracket_names, run.instances, save.capture, save.secret, save.secret_on_failure, step.timeout]
+  features: [ci.approval, cli, cli.command_timeout_deadline, cli.env_binding, cleanup, cleanup.unless_passed, diff.github_event, environment, environment.checkout, environment.name, environment.prepare, invariants, matchers.excludes, matchers.matches, matchers.matches_numbers, paths.bracket_names, report.verdict, report.verdict_all_proofs, report.verdict_driver_proof, report.verdict_unowned_changes, run.base_environment, run.base_environment_approved_head, run.github_event, run.instances, save.capture, save.secret, save.secret_on_failure, step.timeout]
 time_limits: { max_call: 180s }
 environment:
   name: gopamin
