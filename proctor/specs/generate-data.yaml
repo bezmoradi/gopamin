@@ -1,0 +1,1813 @@
+scenarios:
+  - id: gen-030
+    name: a hello-world project with -d mysql holds the user core, the mysql repository and the first migration, a compose file whose mysql:8.4 service has a mysqladmin healthcheck, a MYSQL_ block with generated passwords and the migrate targets, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-mysql-${run.id}", "-t", "hello-world", "-d", "mysql", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-mysql-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-mysql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user_test.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-repository.interface.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-service.interface.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service_test.go']"
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/main_test.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['migrations/migrations.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-mysql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-mysql-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct: { "github.com/joho/godotenv": "v1.5.1", "github.com/go-sql-driver/mysql": "v1.10.1" }
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-mysql-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-mysql-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['mysql'].image": "mysql:8.4"
+            "$.stdout_json.services['mysql'].volumes": ["mysql_volume:/var/lib/mysql"]
+            "$.stdout_json.services['mysql'].healthcheck":
+              test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+              interval: "10s"
+              timeout: "5s"
+              retries: 5
+              start_period: "20s"
+            $.stdout_json.volumes: { "mysql_volume": null }
+          keys:
+            $.stdout_json.services: ["mysql"]
+            "$.stdout_json.services['mysql']": ["image", "environment", "ports", "volumes", "healthcheck"]
+            "$.stdout_json.services['mysql'].environment":
+              - "MYSQL_DATABASE"
+              - "MYSQL_USER"
+              - "MYSQL_PASSWORD"
+              - "MYSQL_ROOT_PASSWORD"
+          length:
+            "$.stdout_json.services['mysql'].ports": 1
+          matches:
+            "$.stdout_json.services['mysql'].environment.MYSQL_DATABASE": "\\$\\{MYSQL_DATABASE\\}"
+            "$.stdout_json.services['mysql'].environment.MYSQL_USER": "\\$\\{MYSQL_USERNAME\\}"
+            "$.stdout_json.services['mysql'].environment.MYSQL_PASSWORD": "\\$\\{MYSQL_PASSWORD\\}"
+            "$.stdout_json.services['mysql'].environment.MYSQL_ROOT_PASSWORD": "\\$\\{MYSQL_ROOT_PASSWORD\\}"
+            "$.stdout_json.services['mysql'].ports[0]": "127\\.0\\.0\\.1:\\$\\{MYSQL_PORT\\}:3306"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-mysql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-mysql-${run.id}"
+            $.stdout_json.MYSQL_HOST: "localhost"
+            $.stdout_json.MYSQL_PORT: "3306"
+            $.stdout_json.MYSQL_DATABASE: "mysql-testing"
+            $.stdout_json.MYSQL_USERNAME: "app"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "MYSQL_HOST"
+              - "MYSQL_PORT"
+              - "MYSQL_DATABASE"
+              - "MYSQL_USERNAME"
+              - "MYSQL_PASSWORD"
+              - "MYSQL_ROOT_PASSWORD"
+          matches:
+            $.stdout_json.MYSQL_PASSWORD: "[0-9a-f]{32}"
+            $.stdout_json.MYSQL_ROOT_PASSWORD: "[0-9a-f]{32}"
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-mysql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "docker-up"
+              - "docker-down"
+              - "docker-down-rm-vol"
+              - "migrate-up"
+              - "migrate-down"
+              - "migrate-create"
+            $.stdout_json.variables.MIGRATE_VERSION: "v4.20.1"
+            $.stdout_json.variables.MIGRATIONS_DIR: "migrations"
+            $.stdout_json.variables.MIGRATE_TAGS: "mysql"
+            $.stdout_json.variables.DATABASE_URL: "mysql://$(MYSQL_USERNAME):$(MYSQL_PASSWORD)@tcp($(MYSQL_HOST):$(MYSQL_PORT))/$(MYSQL_DATABASE)"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-mysql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 14, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-mysql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-mysql-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-031
+    name: a hello-world project with -d mariadb holds the mariadb repository on the mysql driver and the first migration, a compose file whose mariadb:11.4 service has a healthcheck.sh healthcheck, a MARIADB_ block with generated passwords and the migrate targets, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-mariadb-${run.id}", "-t", "hello-world", "-d", "mariadb", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-mariadb-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-mariadb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user_test.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-repository.interface.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-service.interface.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service_test.go']"
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/main_test.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['migrations/migrations.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-mariadb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-mariadb-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct: { "github.com/joho/godotenv": "v1.5.1", "github.com/go-sql-driver/mysql": "v1.10.1" }
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-mariadb-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-mariadb-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['mariadb'].image": "mariadb:11.4"
+            "$.stdout_json.services['mariadb'].volumes": ["mariadb_volume:/var/lib/mysql"]
+            "$.stdout_json.services['mariadb'].healthcheck":
+              test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+              interval: "10s"
+              timeout: "5s"
+              retries: 5
+              start_period: "20s"
+            $.stdout_json.volumes: { "mariadb_volume": null }
+          keys:
+            $.stdout_json.services: ["mariadb"]
+            "$.stdout_json.services['mariadb']": ["image", "environment", "ports", "volumes", "healthcheck"]
+            "$.stdout_json.services['mariadb'].environment":
+              - "MYSQL_DATABASE"
+              - "MYSQL_USER"
+              - "MYSQL_PASSWORD"
+              - "MYSQL_ROOT_PASSWORD"
+          length:
+            "$.stdout_json.services['mariadb'].ports": 1
+          matches:
+            "$.stdout_json.services['mariadb'].environment.MYSQL_DATABASE": "\\$\\{MARIADB_DATABASE\\}"
+            "$.stdout_json.services['mariadb'].environment.MYSQL_USER": "\\$\\{MARIADB_USERNAME\\}"
+            "$.stdout_json.services['mariadb'].environment.MYSQL_PASSWORD": "\\$\\{MARIADB_PASSWORD\\}"
+            "$.stdout_json.services['mariadb'].environment.MYSQL_ROOT_PASSWORD": "\\$\\{MARIADB_ROOT_PASSWORD\\}"
+            "$.stdout_json.services['mariadb'].ports[0]": "127\\.0\\.0\\.1:\\$\\{MARIADB_PORT\\}:3306"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-mariadb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-mariadb-${run.id}"
+            $.stdout_json.MARIADB_HOST: "localhost"
+            $.stdout_json.MARIADB_PORT: "3306"
+            $.stdout_json.MARIADB_DATABASE: "mariadb-testing"
+            $.stdout_json.MARIADB_USERNAME: "app"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "MARIADB_HOST"
+              - "MARIADB_PORT"
+              - "MARIADB_DATABASE"
+              - "MARIADB_USERNAME"
+              - "MARIADB_PASSWORD"
+              - "MARIADB_ROOT_PASSWORD"
+          matches:
+            $.stdout_json.MARIADB_PASSWORD: "[0-9a-f]{32}"
+            $.stdout_json.MARIADB_ROOT_PASSWORD: "[0-9a-f]{32}"
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-mariadb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "docker-up"
+              - "docker-down"
+              - "docker-down-rm-vol"
+              - "migrate-up"
+              - "migrate-down"
+              - "migrate-create"
+            $.stdout_json.variables.MIGRATE_VERSION: "v4.20.1"
+            $.stdout_json.variables.MIGRATIONS_DIR: "migrations"
+            $.stdout_json.variables.MIGRATE_TAGS: "mysql"
+            $.stdout_json.variables.DATABASE_URL: "mysql://$(MARIADB_USERNAME):$(MARIADB_PASSWORD)@tcp($(MARIADB_HOST):$(MARIADB_PORT))/$(MARIADB_DATABASE)"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-mariadb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 14, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-mariadb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-mariadb-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-032
+    name: a hello-world project with -d postgres holds the postgres repository and the first migration, a compose file whose postgres:17 service is named psql and has a pg_isready healthcheck, a POSTGRES_ block with a generated password and the migrate targets, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-postgres-${run.id}", "-t", "hello-world", "-d", "postgres", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-postgres-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-postgres-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user_test.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-repository.interface.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-service.interface.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service_test.go']"
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/main_test.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['migrations/migrations.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-postgres-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-postgres-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct: { "github.com/joho/godotenv": "v1.5.1", "github.com/jackc/pgx/v5": "v5.12.0" }
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-postgres-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-postgres-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['psql'].image": "postgres:17"
+            "$.stdout_json.services['psql'].volumes": ["psql_volume:/var/lib/postgresql/data"]
+            "$.stdout_json.services['psql'].healthcheck.test[0]": "CMD-SHELL"
+            "$.stdout_json.services['psql'].healthcheck.interval": "10s"
+            "$.stdout_json.services['psql'].healthcheck.timeout": "5s"
+            "$.stdout_json.services['psql'].healthcheck.retries": 5
+            $.stdout_json.volumes: { "psql_volume": null }
+          keys:
+            $.stdout_json.services: ["psql"]
+            "$.stdout_json.services['psql']": ["image", "environment", "ports", "volumes", "healthcheck"]
+            "$.stdout_json.services['psql'].environment": ["POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"]
+            "$.stdout_json.services['psql'].healthcheck": ["test", "interval", "timeout", "retries"]
+          length:
+            "$.stdout_json.services['psql'].ports": 1
+            "$.stdout_json.services['psql'].healthcheck.test": 2
+          matches:
+            "$.stdout_json.services['psql'].environment.POSTGRES_DB": "\\$\\{POSTGRES_DATABASE\\}"
+            "$.stdout_json.services['psql'].environment.POSTGRES_USER": "\\$\\{POSTGRES_USERNAME\\}"
+            "$.stdout_json.services['psql'].environment.POSTGRES_PASSWORD": "\\$\\{POSTGRES_PASSWORD\\}"
+            "$.stdout_json.services['psql'].ports[0]": "127\\.0\\.0\\.1:\\$\\{POSTGRES_PORT\\}:5432"
+            "$.stdout_json.services['psql'].healthcheck.test[1]": "pg_isready -U \\$\\{POSTGRES_USERNAME\\} -d \\$\\{POSTGRES_DATABASE\\}"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-postgres-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-postgres-${run.id}"
+            $.stdout_json.POSTGRES_HOST: "localhost"
+            $.stdout_json.POSTGRES_PORT: "5432"
+            $.stdout_json.POSTGRES_DATABASE: "test"
+            $.stdout_json.POSTGRES_USERNAME: "app"
+            $.stdout_json.POSTGRES_SSLMODE: "disable"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "POSTGRES_HOST"
+              - "POSTGRES_PORT"
+              - "POSTGRES_DATABASE"
+              - "POSTGRES_USERNAME"
+              - "POSTGRES_SSLMODE"
+              - "POSTGRES_PASSWORD"
+          matches:
+            $.stdout_json.POSTGRES_PASSWORD: "[0-9a-f]{32}"
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-postgres-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "docker-up"
+              - "docker-down"
+              - "docker-down-rm-vol"
+              - "migrate-up"
+              - "migrate-down"
+              - "migrate-create"
+            $.stdout_json.variables.MIGRATE_VERSION: "v4.20.1"
+            $.stdout_json.variables.MIGRATIONS_DIR: "migrations"
+            $.stdout_json.variables.MIGRATE_TAGS: "postgres"
+            $.stdout_json.variables.DATABASE_URL: "postgres://$(POSTGRES_USERNAME):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):$(POSTGRES_PORT)/$(POSTGRES_DATABASE)?sslmode=$(POSTGRES_SSLMODE)"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-postgres-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 14, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-postgres-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-postgres-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-033
+    name: an api project with -d sqlite holds the sqlite repository, the first migration and its embedding package, no compose file and no in-memory store, a migrations architecture component, a Dockerfile that builds with cgo on distroless/base, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-sqlite-${run.id}", "-t", "api", "-f", "httprouter", "-d", "sqlite", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-sqlite-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+            - "$.stdout_json.files['migrations/migrations.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['Dockerfile']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-sqlite-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/golang-migrate/migrate/v4: "v4.20.1"
+              github.com/julienschmidt/httprouter: "v1.3.0"
+              github.com/mattn/go-sqlite3: "v1.14.52"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-sqlite-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.components['migrations']": { "in": "migrations" }
+            "$.stdout_json.deps['repositories']":
+              mayDependOn: ["user-domain", "shared", "migrations"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "migrations"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-sqlite-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.SQLITE_DB_URL: "./test.db"
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS", "SQLITE_DB_URL"]
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "migrate-up"
+              - "migrate-down"
+              - "migrate-create"
+            $.stdout_json.variables.MIGRATE_VERSION: "v4.20.1"
+            $.stdout_json.variables.MIGRATIONS_DIR: "migrations"
+            $.stdout_json.variables.MIGRATE_TAGS: "sqlite"
+            $.stdout_json.variables.DATABASE_URL: "sqlite://$(SQLITE_DB_URL)"
+      - id: dockerfile
+        do: cli.run
+        with: { command: generate-dockerfile, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.syntax: "docker/dockerfile:1"
+            $.stdout_json.instructions:
+              - "FROM golang:1.27.3-bookworm AS build"
+              - "WORKDIR /src"
+              - "COPY go.mod go.sum ./"
+              - "RUN go mod download"
+              - "COPY . ."
+              - "RUN CGO_ENABLED=1 GOOS=linux go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd"
+              - "FROM gcr.io/distroless/base-debian12:nonroot"
+              - "WORKDIR /home/nonroot"
+              - "COPY --from=build /out/app /home/nonroot/app"
+              - "ENV PORT=8080"
+              - "EXPOSE 8080"
+              - "ENTRYPOINT [\"/home/nonroot/app\"]"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 23, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-sqlite-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-034
+    name: a hello-world project with -d mongodb holds the mongodb repository and no migrations, a compose file whose mongo:7 service has a mongosh ping healthcheck, a MONGODB_ block whose URI carries the generated password, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-mongodb-${run.id}", "-t", "hello-world", "-d", "mongodb", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-mongodb-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-mongodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user_test.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-repository.interface.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-service.interface.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service_test.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/main_test.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-mongodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-mongodb-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct: { "github.com/joho/godotenv": "v1.5.1", "go.mongodb.org/mongo-driver/v2": "v2.9.2" }
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-mongodb-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-mongodb-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['mongo'].image": "mongo:7"
+            "$.stdout_json.services['mongo'].volumes": ["mongo_volume:/data/db"]
+            "$.stdout_json.services['mongo'].healthcheck":
+              test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+              interval: "10s"
+              timeout: "5s"
+              retries: 5
+              start_period: "20s"
+            $.stdout_json.volumes: { "mongo_volume": null }
+          keys:
+            $.stdout_json.services: ["mongo"]
+            "$.stdout_json.services['mongo']": ["image", "environment", "ports", "volumes", "healthcheck"]
+            "$.stdout_json.services['mongo'].environment": ["MONGO_INITDB_ROOT_USERNAME", "MONGO_INITDB_ROOT_PASSWORD"]
+          length:
+            "$.stdout_json.services['mongo'].ports": 1
+          matches:
+            "$.stdout_json.services['mongo'].environment.MONGO_INITDB_ROOT_USERNAME": "\\$\\{MONGODB_USERNAME\\}"
+            "$.stdout_json.services['mongo'].environment.MONGO_INITDB_ROOT_PASSWORD": "\\$\\{MONGODB_PASSWORD\\}"
+            "$.stdout_json.services['mongo'].ports[0]": "127\\.0\\.0\\.1:\\$\\{MONGODB_PORT\\}:27017"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-mongodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-mongodb-${run.id}"
+            $.stdout_json.MONGODB_NAME: "test"
+            $.stdout_json.MONGODB_PORT: "27017"
+            $.stdout_json.MONGODB_USERNAME: "app"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "MONGODB_NAME"
+              - "MONGODB_PORT"
+              - "MONGODB_USERNAME"
+              - "MONGODB_PASSWORD"
+              - "MONGODB_URI"
+          matches:
+            $.stdout_json.MONGODB_PASSWORD: "[0-9a-f]{32}"
+            $.stdout_json.MONGODB_URI: "mongodb://app:[0-9a-f]{32}@localhost:27017/\\?authSource=admin"
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-mongodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "docker-up"
+              - "docker-down"
+              - "docker-down-rm-vol"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-mongodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 14, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-mongodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-mongodb-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-035
+    name: a hello-world project with -d cassandra holds the cassandra repository and no migrations, a compose file whose cassandra:5.0 service has a cqlsh healthcheck, a CASSANDRA_ block, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-cassandra-${run.id}", "-t", "hello-world", "-d", "cassandra", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-cassandra-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-cassandra-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user_test.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-repository.interface.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-service.interface.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service_test.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/main_test.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-cassandra-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-cassandra-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/apache/cassandra-gocql-driver/v2: "v2.1.2"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-cassandra-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-cassandra-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['cassandra'].image": "cassandra:5.0"
+            "$.stdout_json.services['cassandra'].volumes": ["cassandra_volume:/var/lib/cassandra"]
+            "$.stdout_json.services['cassandra'].healthcheck":
+              test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES' > /dev/null"]
+              interval: "15s"
+              timeout: "10s"
+              retries: 10
+              start_period: "60s"
+            $.stdout_json.volumes: { "cassandra_volume": null }
+          keys:
+            $.stdout_json.services: ["cassandra"]
+            "$.stdout_json.services['cassandra']": ["image", "ports", "volumes", "healthcheck"]
+          length:
+            "$.stdout_json.services['cassandra'].ports": 1
+          matches:
+            "$.stdout_json.services['cassandra'].ports[0]": "127\\.0\\.0\\.1:\\$\\{CASSANDRA_PORT\\}:9042"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-cassandra-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-cassandra-${run.id}"
+            $.stdout_json.CASSANDRA_PORT: "9042"
+            $.stdout_json.CASSANDRA_HOST: "127.0.0.1"
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "CASSANDRA_PORT", "CASSANDRA_HOST"]
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-cassandra-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "docker-up"
+              - "docker-down"
+              - "docker-down-rm-vol"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-cassandra-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 14, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-cassandra-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-cassandra-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-036
+    name: a hello-world project with -d dynamodb holds the dynamodb repository and no migrations, a compose file whose dynamodb-local service listens on 127.0.0.1:8000 and has a ListTables healthcheck, a DYNAMODB_ block pointing at it, the AWS SDK modules at their pinned versions, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-dynamodb-${run.id}", "-t", "hello-world", "-d", "dynamodb", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-dynamodb-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-dynamodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user_test.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-repository.interface.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-service.interface.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service_test.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/main_test.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-dynamodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-dynamodb-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/aws/aws-sdk-go-v2: "v1.47.5"
+              github.com/aws/aws-sdk-go-v2/config: "v1.33.13"
+              github.com/aws/aws-sdk-go-v2/credentials: "v1.20.13"
+              github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue: "v1.21.17"
+              github.com/aws/aws-sdk-go-v2/service/dynamodb: "v1.72.3"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-dynamodb-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-dynamodb-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json:
+              services:
+                dynamodb:
+                  image: "amazon/dynamodb-local:2.5.2"
+                  command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
+                  working_dir: "/home/dynamodblocal"
+                  user: "root"
+                  ports: ["127.0.0.1:8000:8000"]
+                  volumes: ["dynamodb_volume:/home/dynamodblocal/data"]
+                  healthcheck:
+                    test:
+                      - "CMD-SHELL"
+                      - "curl -s -X POST http://localhost:8000 -H 'Content-Type: application/x-amz-json-1.0' -H 'X-Amz-Target: DynamoDB_20120810.ListTables' -H 'Authorization: AWS4-HMAC-SHA256 Credential=local/20200101/us-east-1/dynamodb/aws4_request, SignedHeaders=host, Signature=0' -d '{}' | grep -q TableNames"
+                    interval: "5s"
+                    timeout: "5s"
+                    retries: 12
+              volumes: { "dynamodb_volume": null }
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-dynamodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-dynamodb-${run.id}"
+            $.stdout_json.DYNAMODB_ENDPOINT: "http://localhost:8000"
+            $.stdout_json.DYNAMODB_REGION: "us-east-1"
+            $.stdout_json.DYNAMODB_ACCESS_KEY_ID: "dummyAccessKeyID"
+            $.stdout_json.DYNAMODB_SECRET_ACCESS_KEY: "dummySecretAccessKey"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "DYNAMODB_ENDPOINT"
+              - "DYNAMODB_REGION"
+              - "DYNAMODB_ACCESS_KEY_ID"
+              - "DYNAMODB_SECRET_ACCESS_KEY"
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-dynamodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "docker-up"
+              - "docker-down"
+              - "docker-down-rm-vol"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-dynamodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 14, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-dynamodb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-dynamodb-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-037
+    name: a hello-world project with -d badgerdb holds the badgerdb repository, no migrations, no compose file and no docker targets, adds nothing to .env, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "db-badgerdb-${run.id}", "-t", "hello-world", "-d", "badgerdb", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "db-badgerdb-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["db-badgerdb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user.go']"
+            - "$.stdout_json.files['internal/core/user/domain/user_test.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-repository.interface.go']"
+            - "$.stdout_json.files['internal/core/user/ports/user-service.interface.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service_test.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+          absent:
+            - "$.stdout_json.files['cmd/main_test.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['migrations/000001_create_users.up.sql']"
+            - "$.stdout_json.files['migrations/000001_create_users.down.sql']"
+            - "$.stdout_json.files['docker-compose.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["db-badgerdb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "db-badgerdb-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/dgraph-io/badger/v4: "v4.9.6"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["db-badgerdb-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["db-badgerdb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "db-badgerdb-${run.id}"
+          keys:
+            $.stdout_json: ["PROJECT_NAME"]
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["db-badgerdb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets: ["run", "test", "test-cover", "fix", "fix-check", "lint", "arch", "arch-check"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["db-badgerdb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 14, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["db-badgerdb-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["db-badgerdb-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-040
+    name: a worker project with -b kafka holds the kafka adapter, the event envelope and the user domain, no HTTP server, a compose file whose apache/kafka service runs KRaft with a broker-api healthcheck and no volume, a KAFKA_ block named after the project, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "wk-kafka-${run.id}", "-t", "worker", "-b", "kafka", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "wk-kafka-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["wk-kafka-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/core/user/domain/events.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+            - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
+            - "$.stdout_json.files['Dockerfile']"
+          absent:
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/health/health.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/core/user/ports/event-publisher.interface.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/redis/redis.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/rabbitmq/rabbitmq.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["wk-kafka-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "wk-kafka-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/segmentio/kafka-go: "v0.4.51"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["wk-kafka-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['brokers']": { "anyVendorDeps": true }
+            "$.stdout_json.deps['events']": { "mayDependOn": ["user-domain"], "anyVendorDeps": true }
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "loggers"
+              - "brokers"
+              - "events"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["wk-kafka-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['kafka'].image": "apache/kafka:3.9.0"
+            "$.stdout_json.services['kafka'].healthcheck":
+              test:
+                - "CMD-SHELL"
+                - "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"
+              interval: "10s"
+              timeout: "10s"
+              retries: 10
+              start_period: "20s"
+            "$.stdout_json.services['kafka'].environment.KAFKA_NODE_ID": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_PROCESS_ROLES": "broker,controller"
+            "$.stdout_json.services['kafka'].environment.KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093"
+            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093"
+            "$.stdout_json.services['kafka'].environment.KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER"
+            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+            "$.stdout_json.services['kafka'].environment.KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT"
+            "$.stdout_json.services['kafka'].environment.KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": 0
+          keys:
+            $.stdout_json: ["services"]
+            $.stdout_json.services: ["kafka"]
+            "$.stdout_json.services['kafka']": ["image", "ports", "environment", "healthcheck"]
+            "$.stdout_json.services['kafka'].environment":
+              - "KAFKA_NODE_ID"
+              - "KAFKA_PROCESS_ROLES"
+              - "KAFKA_CONTROLLER_QUORUM_VOTERS"
+              - "KAFKA_LISTENERS"
+              - "KAFKA_CONTROLLER_LISTENER_NAMES"
+              - "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP"
+              - "KAFKA_INTER_BROKER_LISTENER_NAME"
+              - "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR"
+              - "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR"
+              - "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR"
+              - "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS"
+              - "KAFKA_ADVERTISED_LISTENERS"
+          length:
+            "$.stdout_json.services['kafka'].ports": 1
+          matches:
+            "$.stdout_json.services['kafka'].ports[0]": "127\\.0\\.0\\.1:\\$\\{KAFKA_PORT\\}:9092"
+            "$.stdout_json.services['kafka'].environment.KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://localhost:\\$\\{KAFKA_PORT\\}"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["wk-kafka-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "wk-kafka-${run.id}"
+            $.stdout_json.KAFKA_BROKER: "localhost:9092"
+            $.stdout_json.KAFKA_PORT: "9092"
+            $.stdout_json.KAFKA_TOPIC: "wk-kafka-${run.id}-users"
+            $.stdout_json.KAFKA_GROUP_ID: "wk-kafka-${run.id}"
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "KAFKA_BROKER", "KAFKA_PORT", "KAFKA_TOPIC", "KAFKA_GROUP_ID"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["wk-kafka-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 12, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["wk-kafka-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["wk-kafka-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-041
+    name: a worker project with -b rabbitmq holds the rabbitmq adapter, the event envelope and the user domain, no HTTP server, a compose file whose rabbitmq:4.4-management service publishes AMQP and management ports and has a TCP healthcheck, a RABBITMQ_ block with a generated password, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "wk-rabbitmq-${run.id}", "-t", "worker", "-b", "rabbitmq", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "wk-rabbitmq-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["wk-rabbitmq-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/core/user/domain/events.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+            - "$.stdout_json.files['internal/adapters/brokers/rabbitmq/rabbitmq.go']"
+            - "$.stdout_json.files['Dockerfile']"
+          absent:
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/health/health.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/core/user/ports/event-publisher.interface.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/redis/redis.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["wk-rabbitmq-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "wk-rabbitmq-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/rabbitmq/amqp091-go: "v1.16.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["wk-rabbitmq-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['brokers']": { "anyVendorDeps": true }
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "loggers"
+              - "brokers"
+              - "events"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["wk-rabbitmq-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['rabbitmq'].image": "rabbitmq:4.4-management"
+            "$.stdout_json.services['rabbitmq'].healthcheck":
+              test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5672"]
+              interval: "10s"
+              timeout: "10s"
+              retries: 5
+              start_period: "20s"
+          keys:
+            $.stdout_json: ["services"]
+            $.stdout_json.services: ["rabbitmq"]
+            "$.stdout_json.services['rabbitmq']": ["image", "ports", "environment", "healthcheck"]
+            "$.stdout_json.services['rabbitmq'].environment": ["RABBITMQ_DEFAULT_USER", "RABBITMQ_DEFAULT_PASS"]
+          length:
+            "$.stdout_json.services['rabbitmq'].ports": 2
+          matches:
+            "$.stdout_json.services['rabbitmq'].ports[0]": "127\\.0\\.0\\.1:\\$\\{RABBITMQ_PORT\\}:5672"
+            "$.stdout_json.services['rabbitmq'].ports[1]": "127\\.0\\.0\\.1:\\$\\{RABBITMQ_MANAGEMENT_PORT\\}:15672"
+            "$.stdout_json.services['rabbitmq'].environment.RABBITMQ_DEFAULT_USER": "\\$\\{RABBITMQ_USER\\}"
+            "$.stdout_json.services['rabbitmq'].environment.RABBITMQ_DEFAULT_PASS": "\\$\\{RABBITMQ_PASSWORD\\}"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["wk-rabbitmq-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "wk-rabbitmq-${run.id}"
+            $.stdout_json.RABBITMQ_HOST: "localhost"
+            $.stdout_json.RABBITMQ_PORT: "5672"
+            $.stdout_json.RABBITMQ_MANAGEMENT_PORT: "15672"
+            $.stdout_json.RABBITMQ_USER: "app"
+            $.stdout_json.RABBITMQ_QUEUE: "wk-rabbitmq-${run.id}-users"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "RABBITMQ_HOST"
+              - "RABBITMQ_PORT"
+              - "RABBITMQ_MANAGEMENT_PORT"
+              - "RABBITMQ_USER"
+              - "RABBITMQ_QUEUE"
+              - "RABBITMQ_PASSWORD"
+          matches:
+            $.stdout_json.RABBITMQ_PASSWORD: "[0-9a-f]{32}"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["wk-rabbitmq-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 12, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["wk-rabbitmq-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["wk-rabbitmq-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-042
+    name: "an api project with -b redis and -d mongodb publishes events: it holds the event publisher port, the event envelope and the redis adapter beside the mongodb repository, a compose file with both services and both volumes, the server and composition root allowed to use the broker, and is gofmt-clean and vets offline"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-pub-${run.id}", "-t", "api", "-f", "gin", "-d", "mongodb", "-b", "redis", "-l", "zap"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-pub-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-pub-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/core/user/ports/event-publisher.interface.go']"
+            - "$.stdout_json.files['internal/core/user/domain/events.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/redis/redis.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/loggers/zap/logger.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-pub-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-pub-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/gin-gonic/gin: "v1.12.0"
+              github.com/redis/go-redis/v9: "v9.23.0"
+              go.mongodb.org/mongo-driver/v2: "v2.9.2"
+              go.uber.org/zap: "v1.28.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-pub-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['cmd-server']":
+              mayDependOn:
+                - "shared"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "handlers"
+                - "api-response"
+                - "brokers"
+              anyVendorDeps: true
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+                - "handlers"
+                - "cmd-server"
+                - "api-response"
+                - "brokers"
+                - "events"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "brokers"
+              - "events"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-pub-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.volumes: { "mongo_volume": null, "redis_volume": null }
+            "$.stdout_json.services['mongo'].image": "mongo:7"
+            "$.stdout_json.services['redis'].image": "redis:7.4"
+          keys:
+            $.stdout_json.services: ["mongo", "redis"]
+          present:
+            - "$.stdout_json.services['mongo'].healthcheck.test"
+            - "$.stdout_json.services['redis'].healthcheck.test"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-pub-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-pub-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.MONGODB_NAME: "test"
+            $.stdout_json.MONGODB_PORT: "27017"
+            $.stdout_json.MONGODB_USERNAME: "app"
+            $.stdout_json.REDIS_HOST: "localhost"
+            $.stdout_json.REDIS_PORT: "6379"
+            $.stdout_json.REDIS_CHANNEL: "api-pub-${run.id}-users"
+            $.stdout_json.REDIS_TLS: "false"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "PORT"
+              - "CORS_ALLOWED_ORIGINS"
+              - "MONGODB_NAME"
+              - "MONGODB_PORT"
+              - "MONGODB_USERNAME"
+              - "REDIS_HOST"
+              - "REDIS_PORT"
+              - "REDIS_CHANNEL"
+              - "REDIS_TLS"
+              - "MONGODB_PASSWORD"
+              - "MONGODB_URI"
+              - "REDIS_PASSWORD"
+          matches:
+            $.stdout_json.MONGODB_PASSWORD: "[0-9a-f]{32}"
+            $.stdout_json.MONGODB_URI: "mongodb://app:[0-9a-f]{32}@localhost:27017/\\?authSource=admin"
+            $.stdout_json.REDIS_PASSWORD: "[0-9a-f]{32}"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-pub-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 26, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-pub-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-pub-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }

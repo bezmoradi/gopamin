@@ -1,0 +1,1617 @@
+scenarios:
+  - id: val-001
+    name: "gopamin new: with no flags at all, the refusal names -n, the first required flag checked; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: [] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n flag is required. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+
+  - id: val-002
+    name: "gopamin new: a missing -n is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-t", "hello-world", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n flag is required. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+
+  - id: val-003
+    name: "gopamin new: an empty -n counts as missing; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "", "-t", "hello-world", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n flag is required. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+
+  - id: val-004
+    name: "gopamin new: a missing -l is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -l flag is required. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-005
+    name: "gopamin new: a missing -t is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -t flag is required. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-006
+    name: "gopamin new: an api without -f is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -f flag is required for projects of type \"api\" and \"web-app\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-007
+    name: "gopamin new: a web-app without -f is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "web-app", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -f flag is required for projects of type \"api\" and \"web-app\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-008
+    name: "gopamin new: a worker without -b is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "worker", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -b flag is required for projects of type \"worker\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-009
+    name: "gopamin new: -f on a hello-world is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-f", "echo", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -f flag is not allowed for projects of type \"hello-world\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-010
+    name: "gopamin new: -b on a hello-world is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-b", "kafka", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -b flag is not allowed for projects of type \"hello-world\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-011
+    name: "gopamin new: -f on a worker is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "worker", "-f", "echo", "-b", "kafka", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -f flag is not allowed for projects of type \"worker\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-012
+    name: "gopamin new: -o on a hello-world is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-o", "otel", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -o flag is not allowed for projects of type \"hello-world\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-013
+    name: "gopamin new: -a on a hello-world is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-a", "jwt", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -a flag is only supported for projects of type \"api\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-014
+    name: "gopamin new: -a on a web-app is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "web-app", "-f", "http", "-a", "jwt", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -a flag is only supported for projects of type \"api\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-015
+    name: "gopamin new: -a on a worker is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "worker", "-b", "kafka", "-a", "jwt", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -a flag is only supported for projects of type \"api\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-016
+    name: "gopamin new: -s on a hello-world is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-s", "swagger", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-017
+    name: "gopamin new: -s on a web-app is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "web-app", "-f", "http", "-s", "swagger", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-018
+    name: "gopamin new: -s on a worker is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "worker", "-b", "kafka", "-s", "swagger", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-019
+    name: "gopamin new: -s on a graphql api is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-f", "graphql", "-s", "swagger", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-020
+    name: "gopamin new: an unknown -t is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "service", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -t flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-021
+    name: "gopamin new: -t is case-sensitive: API is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "API", "-f", "echo", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -t flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-022
+    name: "gopamin new: an unknown -f for an api is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-f", "fiber", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -f flag for \"api\" projects is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-023
+    name: "gopamin new: graphql, an api framework, is refused for a web-app; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "web-app", "-f", "graphql", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -f flag for \"web-app\" projects is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-024
+    name: "gopamin new: an unknown -b is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "worker", "-b", "nats", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -b flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-025
+    name: "gopamin new: an unknown -d is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-d", "sqlserver", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -d flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-026
+    name: "gopamin new: memory, the store an api uses without -d, can't be asked for with -d; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-f", "http", "-d", "memory", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -d flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-027
+    name: "gopamin new: an unknown -l is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-l", "klog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -l flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-028
+    name: "gopamin new: an unknown -c is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-l", "slog", "-c", "jenkins"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -c flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-029
+    name: "gopamin new: an unknown -o is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-f", "http", "-o", "datadog", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -o flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-030
+    name: "gopamin new: an unknown -a is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-f", "http", "-a", "oauth", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -a flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-031
+    name: "gopamin new: an unknown -s is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-f", "http", "-s", "redoc", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The specified value for the -s flag is wrong. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-032
+    name: "gopamin new: a name starting with _ is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "_ref-${run.id}", "-t", "hello-world", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must start with a letter or a digit. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["_ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-033
+    name: "gopamin new: a name starting with . is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", ".ref-${run.id}", "-t", "hello-world", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must start with a letter or a digit. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: [".ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-034
+    name: "gopamin new: a name starting with -, given as --name=, is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["--name=-ref-${run.id}", "-t", "hello-world", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must start with a letter or a digit. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["-ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-035
+    name: "gopamin new: a name whose first character becomes - (here @) is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "@ref-${run.id}", "-t", "hello-world", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must start with a letter or a digit. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["-ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-036
+    name: "gopamin new: a name of only spaces is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "   ", "-t", "hello-world", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must start with a letter or a digit. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+
+  - id: val-037
+    name: "gopamin new: the first rule that fails names the refusal: -f on a hello-world before -o and -a; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-f", "echo", "-o", "otel", "-a", "jwt", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -f flag is not allowed for projects of type \"hello-world\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-038
+    name: "gopamin new: an unknown shorthand flag is refused before any rule, with the usage on stderr; it exits 1 and writes nothing"
+    steps:
+      - id: usage
+        do: cli.run
+        with: { command: new-help }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Usage:\n  gopamin new [flags]\n" }
+        save:
+          usage: { from: $.stdout_text, capture: '(?s)^Create a new project\n\n(Usage:\n.*)$' }
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-l", "slog", "-x"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_text: "unknown shorthand flag: 'x' in -x\n"
+            $.stderr_text: "Error: unknown shorthand flag: 'x' in -x\n${usage}\n"
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-039
+    name: "gopamin new: an unknown long flag is refused before any rule, with the usage on stderr; it exits 1 and writes nothing"
+    steps:
+      - id: usage
+        do: cli.run
+        with: { command: new-help }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Usage:\n  gopamin new [flags]\n" }
+        save:
+          usage: { from: $.stdout_text, capture: '(?s)^Create a new project\n\n(Usage:\n.*)$' }
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-l", "slog", "--bogus"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_text: "unknown flag: --bogus\n"
+            $.stderr_text: "Error: unknown flag: --bogus\n${usage}\n"
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-040
+    name: "gopamin new: a flag without its value is refused before any rule, with the usage on stderr; it exits 1 and writes nothing"
+    steps:
+      - id: usage
+        do: cli.run
+        with: { command: new-help }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Usage:\n  gopamin new [flags]\n" }
+        save:
+          usage: { from: $.stdout_text, capture: '(?s)^Create a new project\n\n(Usage:\n.*)$' }
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-t", "hello-world", "-l", "slog", "-n"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_text: "flag needs an argument: 'n' in -n\n"
+            $.stderr_text: "Error: flag needs an argument: 'n' in -n\n${usage}\n"
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+
+  - id: val-101
+    name: "gopamin new accepts -t hello-world -d mysql -l log -c github: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "hello-world", "-d", "mysql", "-c", "github", "-l", "log"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/log/logger.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+          absent:
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/go-sql-driver/mysql v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-102
+    name: "gopamin new accepts -t hello-world -l logrus -c gitlab: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "hello-world", "-c", "gitlab", "-l", "logrus"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/logrus/logger.go']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+          absent:
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/sirupsen/logrus v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-103
+    name: "gopamin new accepts -t api -f echo -d postgres -b kafka -o otel -l slog -a jwt -s swagger -c gitlab: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "api", "-f", "echo", "-d", "postgres", "-b", "kafka", "-o", "otel", "-a", "jwt", "-s", "swagger", "-c", "gitlab", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+        save:
+          demo_password: { from: $.stdout_text, capture: 'password "([^"]+)"', secret: true }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/slog/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+          absent:
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/golang-jwt/jwt/v5 v[^\s]+\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/jackc/pgx/v5 v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/labstack/echo/v5 v[^\s]+\n\tgithub\.com/segmentio/kafka-go v[^\s]+\n\tgithub\.com/swaggest/swgui v[^\s]+\n\tgo\.opentelemetry\.io/contrib/instrumentation/net/http/otelhttp v[^\s]+\n\tgo\.opentelemetry\.io/contrib/instrumentation/runtime v[^\s]+\n\tgo\.opentelemetry\.io/otel v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlptrace/otlptracegrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk/metric v[^\s]+\n\)\n(?:\n.*)?' }
+      - id: env
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", .env] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nAUTH_USERNAME=admin\nAUTH_PASSWORD_HASH=pbkdf2-sha256:600000:" }
+          excludes: { $.stdout_text: "${demo_password}" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-104
+    name: "gopamin new accepts -t api -f chi -d mongodb -b redis -l zap -a jwt: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "api", "-f", "chi", "-d", "mongodb", "-b", "redis", "-a", "jwt", "-l", "zap"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+        save:
+          demo_password: { from: $.stdout_text, capture: 'password "([^"]+)"', secret: true }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/zap/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/mongodb/repository.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/redis/redis.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+          absent:
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/go-chi/chi/v5 v[^\s]+\n\tgithub\.com/golang-jwt/jwt/v5 v[^\s]+\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/redis/go-redis/v9 v[^\s]+\n\tgo\.mongodb\.org/mongo-driver/v2 v[^\s]+\n\tgo\.uber\.org/zap v[^\s]+\n\)\n(?:\n.*)?' }
+      - id: env
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", .env] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nAUTH_USERNAME=admin\nAUTH_PASSWORD_HASH=pbkdf2-sha256:600000:" }
+          excludes: { $.stdout_text: "${demo_password}" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-105
+    name: "gopamin new accepts -t api -f gin -d sqlite -l logrus -s swagger -c github: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "api", "-f", "gin", "-d", "sqlite", "-s", "swagger", "-c", "github", "-l", "logrus"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/logrus/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/sqlite/repository.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+          absent:
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/gin-gonic/gin v[^\s]+\n\tgithub\.com/golang-migrate/migrate/v4 v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/mattn/go-sqlite3 v[^\s]+\n\tgithub\.com/sirupsen/logrus v[^\s]+\n\tgithub\.com/swaggest/swgui v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-106
+    name: "gopamin new accepts -t api -f graphql -d cassandra -b rabbitmq -o otel -l log -a jwt: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "api", "-f", "graphql", "-d", "cassandra", "-b", "rabbitmq", "-o", "otel", "-a", "jwt", "-l", "log"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+        save:
+          demo_password: { from: $.stdout_text, capture: 'password "([^"]+)"', secret: true }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/log/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/cassandra/repository.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/rabbitmq/rabbitmq.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+          absent:
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/apache/cassandra-gocql-driver/v2 v[^\s]+\n\tgithub\.com/golang-jwt/jwt/v5 v[^\s]+\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/graphql-go/graphql v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/rabbitmq/amqp091-go v[^\s]+\n\tgo\.opentelemetry\.io/contrib/instrumentation/net/http/otelhttp v[^\s]+\n\tgo\.opentelemetry\.io/contrib/instrumentation/runtime v[^\s]+\n\tgo\.opentelemetry\.io/otel v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlptrace/otlptracegrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk/metric v[^\s]+\n\)\n(?:\n.*)?' }
+      - id: env
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", .env] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nAUTH_USERNAME=admin\nAUTH_PASSWORD_HASH=pbkdf2-sha256:600000:" }
+          excludes: { $.stdout_text: "${demo_password}" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-107
+    name: "gopamin new accepts -t api -f httprouter -d dynamodb -l slog: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "api", "-f", "httprouter", "-d", "dynamodb", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/slog/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/dynamodb/repository.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+          absent:
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/aws/aws-sdk-go-v2 v[^\s]+\n\tgithub\.com/aws/aws-sdk-go-v2/config v[^\s]+\n\tgithub\.com/aws/aws-sdk-go-v2/credentials v[^\s]+\n\tgithub\.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue v[^\s]+\n\tgithub\.com/aws/aws-sdk-go-v2/service/dynamodb v[^\s]+\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/julienschmidt/httprouter v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-108
+    name: "gopamin new accepts -t web-app -f gorilla -d mariadb -b rabbitmq -o otel -l logrus -c github: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "web-app", "-f", "gorilla", "-d", "mariadb", "-b", "rabbitmq", "-o", "otel", "-c", "github", "-l", "logrus"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/logrus/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/mariadb/repository.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/rabbitmq/rabbitmq.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/go-sql-driver/mysql v[^\s]+\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/gorilla/mux v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/rabbitmq/amqp091-go v[^\s]+\n\tgithub\.com/sirupsen/logrus v[^\s]+\n\tgo\.opentelemetry\.io/contrib/instrumentation/net/http/otelhttp v[^\s]+\n\tgo\.opentelemetry\.io/contrib/instrumentation/runtime v[^\s]+\n\tgo\.opentelemetry\.io/otel v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlptrace/otlptracegrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk/metric v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-109
+    name: "gopamin new accepts -t web-app -f http -l zap -c gitlab: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "web-app", "-f", "http", "-c", "gitlab", "-l", "zap"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/zap/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgo\.uber\.org/zap v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-110
+    name: "gopamin new accepts -t worker -d badgerdb -b kafka -o otel -l log -c gitlab: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "worker", "-d", "badgerdb", "-b", "kafka", "-o", "otel", "-c", "gitlab", "-l", "log"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/log/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/repositories/badgerdb/repository.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/dgraph-io/badger/v4 v[^\s]+\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/segmentio/kafka-go v[^\s]+\n\tgo\.opentelemetry\.io/contrib/instrumentation/runtime v[^\s]+\n\tgo\.opentelemetry\.io/otel v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/exporters/otlp/otlptrace/otlptracegrpc v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk v[^\s]+\n\tgo\.opentelemetry\.io/otel/sdk/metric v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-111
+    name: "gopamin new accepts -t worker -b redis -l slog -c github: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "acc-${run.id}", "-t", "worker", "-b", "redis", "-c", "github", "-l", "slog"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/loggers/slog/logger.go']"
+            - "$.stdout_json.files['Dockerfile']"
+            - "$.stdout_json.files['internal/adapters/brokers/redis/redis.go']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/core/user/services/user.service.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/web/web.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["acc-${run.id}", go.mod] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "module acc-${run.id}\n" }
+          matches: { $.stdout_text: '(?s)module [^\n]+\n\ngo [0-9.]+\n\nrequire \(\n\tgithub\.com/google/uuid v[^\s]+\n\tgithub\.com/joho/godotenv v[^\s]+\n\tgithub\.com/redis/go-redis/v9 v[^\s]+\n\)\n(?:\n.*)?' }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["acc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }

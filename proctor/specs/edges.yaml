@@ -1,0 +1,301 @@
+scenarios:
+  - id: edg-001
+    name: a module path keeps its slashes, dots and case in go.mod and the imports, and its folder replaces each slash with a dash and is lower-cased
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/Acme/Edg ${run.id}", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/Acme/Edg-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["github.com-acme-edg-${run.id}"] }
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["github.com-acme-edg-${run.id}", go.mod] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "module github.com/Acme/Edg-${run.id}\n\ngo 1.27.3\n\nrequire github.com/joho/godotenv v1.5.1\n"
+      - id: main-imports
+        do: cli.run
+        with: { command: read, args: ["github.com-acme-edg-${run.id}", cmd/main.go] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n\t\"github.com/Acme/Edg-${run.id}/configs\"\n" }
+      - id: env-file
+        do: cli.run
+        with: { command: read, args: ["github.com-acme-edg-${run.id}", .env] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "PROJECT_NAME=github.com/Acme/Edg-${run.id}\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["github.com-acme-edg-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-002
+    name: gopamin trims the name's spaces and turns each other character, a non-ASCII letter included, into one dash, keeping letters, digits, dots and underscores
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "  Café Bar.v2_${run.id}! ", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\nCaf--Bar.v2_${run.id}- project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["caf--bar.v2_${run.id}-"] }
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["caf--bar.v2_${run.id}-", go.mod] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "module Caf--Bar.v2_${run.id}-\n\ngo 1.27.3\n\nrequire github.com/joho/godotenv v1.5.1\n"
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["caf--bar.v2_${run.id}-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-003
+    name: a name go mod init refuses, such as one ending in a slash, fails the generation after its files are written, and gopamin removes the folder
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "edg-${run.id}/", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stderr_text: "" }
+          contains: { $.stdout_text: "\nError generating project: go mod init edg-${run.id}/: exit status 1\ngo: malformed module path \"edg-${run.id}/\": trailing slash\n" }
+          matches: { $.stdout_text: '(?s)cmd/main\.go created\n.*\.golangci\.yml created\nError generating project: [^\n]*\ngo: [^\n]*\n' }
+          excludes: { $.stdout_text: successfully created }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["edg-${run.id}-"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: false }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["edg-${run.id}-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-004
+    name: when go get can't fetch a module, gopamin exits 1 naming it and removes the project it had written, leaving the folder beside it as it was
+    steps:
+      - id: seed-sibling
+        do: cli.run
+        with: { command: seed, args: ["keep-${run.id}", dir] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded dir keep-${run.id}\n" }
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new-nocache, args: [-n, "edg-${run.id}", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stderr_text: "" }
+          matches: { $.stdout_text: '(?s)cmd/main\.go created\n.*\.golangci\.yml created\nError generating project: go get github\.com/joho/godotenv@v1\.5\.1 [^\n]*: exit status 1\ngo: github\.com/joho/godotenv@v1\.5\.1: module lookup disabled by GOPROXY=off\n.*' }
+          excludes: { $.stdout_text: successfully created }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["keep-${run.id}"] }
+      - id: sibling-tree
+        do: cli.run
+        with: { command: tree, args: ["keep-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: false }
+          keys: { $.stdout_json.files: [keep.txt, sub/note.txt] }
+      - id: sibling-file
+        do: cli.run
+        with: { command: read, args: ["keep-${run.id}", keep.txt] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded by edges-seed.sh\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["edg-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-sibling
+        do: cli.run
+        with: { command: remove, args: ["keep-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-005
+    name: a folder already holding the lower-cased name is refused, and gopamin leaves what is in it as it was
+    setup:
+      - id: seed
+        do: cli.run
+        with: { command: seed, args: ["taken-${run.id}", dir] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded dir taken-${run.id}\n" }
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "Taken-${run.id}", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "\"taken-${run.id}\" already exists in the current directory\n", $.stderr_text: "" }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["taken-${run.id}"] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["taken-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: false }
+          keys: { $.stdout_json.files: [keep.txt, sub/note.txt] }
+      - id: keep-file
+        do: cli.run
+        with: { command: read, args: ["taken-${run.id}", keep.txt] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded by edges-seed.sh\n" }
+      - id: note-file
+        do: cli.run
+        with: { command: read, args: ["taken-${run.id}", sub/note.txt] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded below\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["taken-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-006
+    name: a file or a dangling symbolic link with the folder's name is refused too, and gopamin leaves it as it was
+    steps:
+      - id: file-free
+        do: cli.run
+        with: { command: stat, args: ["file-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: none, link: "", text: "" } }
+      - id: link-free
+        do: cli.run
+        with: { command: stat, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: none, link: "", text: "" } }
+      - id: seed-file
+        do: cli.run
+        with: { command: seed, args: ["file-${run.id}", file] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded file file-${run.id}\n" }
+      - id: seed-link
+        do: cli.run
+        with: { command: seed, args: ["link-${run.id}", symlink] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded symlink link-${run.id}\n" }
+      - id: generate-over-file
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "file-${run.id}", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "\"file-${run.id}\" already exists in the current directory\n", $.stderr_text: "" }
+      - id: generate-over-link
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "link-${run.id}", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "\"link-${run.id}\" already exists in the current directory\n", $.stderr_text: "" }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["file-${run.id}", "link-${run.id}"] }
+      - id: file
+        do: cli.run
+        with: { command: stat, args: ["file-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: file, link: "", text: "a file, not a folder\n" } }
+      - id: link
+        do: cli.run
+        with: { command: stat, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: symlink, link: missing-target, text: "" } }
+    cleanup:
+      - id: remove-file
+        do: cli.run
+        with: { command: remove, args: ["file-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-link
+        do: cli.run
+        with: { command: remove, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+tables:
+  - id: edg-t01
+    name: CI, GITHUB_ACTIONS or GOPAMIN_NO_UPDATE_CHECK set to any non-empty value turns gopamin new's update check off, so it sends no request and doesn't wait for the 3 s deadline
+    do: cli.run
+    with: { command: update-check, args: ["${row.switch}", new] }
+    expect:
+      equal:
+        $.exit_code: 1
+        $.stdout_text: "The -n flag is required. For more help, type \"gopamin new -h\"\n"
+        $.stderr_text: "proxy: no request\n"
+      matches: { $.duration_ms: '[0-9]{1,3}|[12][0-9]{3}' }
+    columns: [case, switch]
+    rows:
+      - [ci, CI=true]
+      - [ci-false, CI=false]
+      - [github-actions, GITHUB_ACTIONS=true]
+      - [no-update-check, GOPAMIN_NO_UPDATE_CHECK=1]
+      - [no-update-check-zero, GOPAMIN_NO_UPDATE_CHECK=0]
+
+  - id: edg-t02
+    name: with no switch set, or one set to empty text, gopamin new asks api.github.com and, getting no answer, gives up by itself after its 3 s deadline, before 6 s, without a notice
+    do: cli.run
+    timeout: 6s
+    with: { command: update-check, args: ["${row.switch}", new] }
+    expect:
+      equal:
+        $.exit_code: 1
+        $.timed_out: false
+        $.stdout_text: "The -n flag is required. For more help, type \"gopamin new -h\"\n"
+        $.stderr_text: "proxy: CONNECT api.github.com:443 HTTP/1.1\n"
+      matches: { $.duration_ms: '[3-5][0-9]{3}' }
+    columns: [case, switch]
+    rows:
+      - [none, "-"]
+      - [ci-empty, CI=]
+      - [no-update-check-empty, GOPAMIN_NO_UPDATE_CHECK=]
+
+  - id: edg-t03
+    name: gopamin version, help and new -h never run the update check, with no switch set
+    do: cli.run
+    with: { command: update-check, args: "${row.args}" }
+    expect:
+      equal: { $.exit_code: 0, $.stderr_text: "proxy: no request\n" }
+      contains: { $.stdout_text: "${row.says}" }
+      matches: { $.duration_ms: '[0-9]{1,3}|[12][0-9]{3}' }
+    columns: [case, args, says]
+    rows:
+      - [version, ["-", version], "Gopamin CLI Version: v1.3.0\n"]
+      - [help, ["-", help], "\nAvailable Commands:\n"]
+      - [new-help, ["-", new, -h], "\nUsage:\n  gopamin new [flags]\n"]

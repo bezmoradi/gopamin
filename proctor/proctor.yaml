@@ -1,0 +1,157 @@
+project: gopamin
+manifest: manifest.yaml
+requires:
+  proctor: "0.8"
+  features: [cli, cli.command_timeout_deadline, cli.env_binding, cleanup, cleanup.unless_passed, environment, environment.checkout, environment.name, environment.prepare, invariants, matchers.excludes, matchers.matches, matchers.matches_numbers, paths.bracket_names, run.instances, save.capture, save.secret, save.secret_on_failure, step.timeout]
+time_limits: { max_call: 180s }
+environment:
+  name: gopamin
+  prepare: env/prepare.sh
+  up: env/up.sh
+  down: env/down.sh
+  instances: { max: 4 }
+  parallel_safe: true
+drivers:
+  cli:
+    official: cli
+    policy:
+      commands:
+        version:
+          program: proctor/env/gopamin.sh
+          args: [version]
+          kind: observe
+          env: [GOPAMIN_PROCTOR_HOME]
+        help-flag:
+          program: proctor/env/gopamin.sh
+          args: [--help]
+          kind: observe
+          env: [GOPAMIN_PROCTOR_HOME]
+        help-command:
+          program: proctor/env/gopamin.sh
+          args: [help]
+          kind: observe
+          env: [GOPAMIN_PROCTOR_HOME]
+        new-help:
+          program: proctor/env/gopamin.sh
+          args: [new, -h]
+          kind: observe
+          env: [GOPAMIN_PROCTOR_HOME]
+        new:
+          program: proctor/env/gopamin.sh
+          args: [new]
+          kind: act
+          targets: [projects]
+          extra_args: 24
+          env: [GOPAMIN_PROCTOR_HOME]
+          timeout: 180s
+        tree:
+          program: proctor/env/tree.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        read:
+          program: proctor/env/read.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 2
+          env: [GOPAMIN_PROCTOR_HOME]
+        work:
+          program: proctor/env/work.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          env: [GOPAMIN_PROCTOR_HOME]
+        generate-yaml:
+          program: proctor/env/generate-yaml.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 2
+          env: [GOPAMIN_PROCTOR_HOME]
+        generate-env:
+          program: proctor/env/generate-env.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        generate-gomod:
+          program: proctor/env/generate-gomod.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        generate-make:
+          program: proctor/env/generate-make.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        generate-dockerfile:
+          program: proctor/env/generate-dockerfile.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        generate-gofmt:
+          program: proctor/env/generate-gofmt.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        generate-vet:
+          program: proctor/env/generate-vet.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+          timeout: 180s
+        remove:
+          program: proctor/env/remove.sh
+          kind: act
+          targets: [projects]
+          destructive: true
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        new-nocache:
+          program: proctor/env/edges-gopamin-nocache.sh
+          args: [new]
+          kind: act
+          targets: [projects]
+          extra_args: 24
+          env: [GOPAMIN_PROCTOR_HOME]
+          timeout: 180s
+        seed:
+          program: proctor/env/edges-seed.sh
+          kind: act
+          targets: [projects]
+          extra_args: 2
+          env: [GOPAMIN_PROCTOR_HOME]
+        stat:
+          program: proctor/env/edges-stat.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
+        update-check:
+          program: proctor/env/edges-update-check.sh
+          dir: proctor
+          kind: observe
+          extra_args: 3
+          env: [GOPAMIN_PROCTOR_HOME]
+invariants:
+  - id: work-folder-empty
+    do: cli.run
+    with: { command: work }
+    expect:
+      equal: { $.exit_code: 0 }
+      length: { $.stdout_json.entries: 0 }

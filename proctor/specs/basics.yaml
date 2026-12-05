@@ -1,0 +1,82 @@
+scenarios:
+  - id: bas-001
+    name: gopamin version prints the release in internal/commands/constants.go
+    steps:
+      - id: version
+        do: cli.run
+        with: { command: version }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Gopamin CLI Version: v1.3.0\n", $.stderr_text: "" }
+
+  - id: bas-002
+    name: gopamin --help and gopamin help print the same command list, without the hidden completion command
+    steps:
+      - id: help-flag
+        do: cli.run
+        with: { command: help-flag }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches:
+            $.stdout_text: '(?s).*The CLI tool for scaffolding Go projects\n\nUsage:\n  gopamin \[command\]\n\nAvailable Commands:\n  help +Help about any command\n  new +Create a new project\n  version +Show current version of the tool\n\nFlags:\n  -h, --help +help for gopamin\n\nUse "gopamin \[command\] --help" for more information about a command\.\n'
+        save: { help_text: $.stdout_text }
+      - id: help-command
+        do: cli.run
+        with: { command: help-command }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "${help_text}", $.stderr_text: "" }
+
+  - id: bas-003
+    name: gopamin new -h lists every flag of new, in order, and no other
+    steps:
+      - id: new-help
+        do: cli.run
+        with: { command: new-help }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches:
+            $.stdout_text: '(?s)Create a new project\n\nUsage:\n  gopamin new \[flags\]\n\nExamples:\n.*\n\nFlags:\n  -a, --auth string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -b, --broker string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -c, --ci string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -d, --database string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -f, --framework string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -h, --help +help for new\n  -l, --logger string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -n, --name string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -o, --observability string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -s, --openapi string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -t, --type string +\S[^\n]*\n(?: {31}[^\n]*\n)*'
+
+  - id: bas-004
+    name: gopamin new writes a hello-world project with its module, entry point, architecture lint, Makefile and AGENTS.md, and no Dockerfile
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "hello-${run.id}", -t, hello-world, -l, slog] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "hello-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["hello-${run.id}"] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["hello-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['go.mod']"
+            - "$.stdout_json.files['go.sum']"
+            - "$.stdout_json.files['cmd/main.go']"
+            - "$.stdout_json.files['.go-arch-lint.yml']"
+            - "$.stdout_json.files.Makefile"
+            - "$.stdout_json.files['AGENTS.md']"
+          absent:
+            - "$.stdout_json.files.Dockerfile"
+            - "$.stdout_json.files['docker-compose.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: read, args: ["hello-${run.id}", go.mod] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "module hello-${run.id}\n\ngo 1.27.3\n\nrequire github.com/joho/godotenv v1.5.1\n"
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["hello-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
