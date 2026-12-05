@@ -6,7 +6,7 @@ scenarios:
         do: cli.run
         with: { command: version }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Gopamin CLI Version: v1.3.0\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Gopamin CLI Version: v1.4.0\n", $.stderr_text: "" }
 
   - id: bas-002
     name: gopamin --help and gopamin help print the same command list, without the hidden completion command
