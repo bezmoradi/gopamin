@@ -1,0 +1,415 @@
+name: proctor
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: proctor-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PROCTOR_REPO: bezmoradi/proctor
+  SANDBOX_BASE_IMAGE: docker.io/library/buildpack-deps:noble@sha256:924bf5a2e44d8ad64669df739cc3a7d331dfb0a5b41815f0ca71a4819a503e8a
+  OWNER: bezmoradi
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - name: Find the latest Proctor release, once for the whole run
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view -R "$PROCTOR_REPO" --json tagName --jq .tagName)
+          if ! printf '%s\n' "$tag" | grep -qxE 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::The latest release of $PROCTOR_REPO is tagged '$tag', not v<major>.<minor>.<patch>."
+            exit 1
+          fi
+          echo "Proctor $tag is the latest release; every later job of this run uses it."
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  approval:
+    name: approval
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # when this commit was pushed, from its workflow runs
+      pull-requests: read # the pull request's labels and events
+    outputs:
+      changes: ${{ steps.approval.outputs.changes }}
+      approved: ${{ steps.approval.outputs.approved }}
+      approved_head: ${{ steps.approval.outputs.approved_head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
+      - name: Find the base
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              test "$(git rev-parse --verify 'HEAD^2^{commit}')" = "$PR_HEAD"
+              base=$(git rev-parse --verify 'HEAD^1^{commit}')
+              ;;
+            push)
+              test "$(git rev-parse --verify 'HEAD^{commit}')" = "$GITHUB_SHA"
+              if ! printf '%s\n' "$BEFORE" | grep -qxE '[0-9a-f]{40}' || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+                echo "::error::The push to main has no earlier commit ('$BEFORE') to take as the base."
+                exit 1
+              fi
+              base=$(git rev-parse --verify "$BEFORE^{commit}")
+              git merge-base --is-ancestor "$base" HEAD
+              ;;
+            *)
+              echo "::error::The workflow doesn't handle the $EVENT event."
+              exit 1
+              ;;
+          esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Download Proctor and check its signed provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -qxE 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::The release job gave the tag '$TAG', not v<major>.<minor>.<patch>."
+            exit 1
+          fi
+          version=${TAG#v}
+          name="proctor-$version-linux-amd64"
+          dl="$RUNNER_TEMP/proctor-download"
+          rm -rf "$dl"
+          mkdir -p "$dl"
+          for f in "$name.tar.gz" SHA256SUMS; do
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$dl/$f" "https://github.com/$PROCTOR_REPO/releases/download/$TAG/$f"
+            gh attestation verify "$dl/$f" -R "$PROCTOR_REPO" --signer-workflow "$PROCTOR_REPO/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG" --deny-self-hosted-runners
+          done
+          sum=$(awk -v n="$name.tar.gz" 'NF == 2 && $2 == n { print $1 }' "$dl/SHA256SUMS")
+          if ! printf '%s\n' "$sum" | grep -qxE '[0-9a-f]{64}'; then
+            echo "::error::The release's SHA256SUMS has no single line for $name.tar.gz."
+            exit 1
+          fi
+          echo "$sum  $dl/$name.tar.gz" | sha256sum --strict -c -
+          dist="$RUNNER_TEMP/proctor-dist"
+          rm -rf "$dist"
+          mkdir -p "$dist"
+          tar -xzf "$dl/$name.tar.gz" -C "$dist" --no-same-owner
+          bin="$dist/$name"
+          (cd "$bin" && sha256sum --strict -c SHA256SUMS)
+          test "$("$bin/proctor" version)" = "$version"
+          echo "Proctor $TAG, archive sha256 $sum, proctor sha256 $(sha256sum "$bin/proctor" | cut -d' ' -f1)"
+          echo "PROCTOR=$bin/proctor" >> "$GITHUB_ENV"
+      - name: Count the protected changes and decide whether the owner approved them, running nothing from the commits
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          set -euo pipefail
+          export PROCTOR_NO_UPDATE_CHECK=1
+          if [ "$EVENT" = push ]; then
+            "$PROCTOR" diff --config proctor/proctor.yaml --head "$GITHUB_SHA" --base "$BASE" --json > "$RUNNER_TEMP/diff.json"
+            changes=$(jq -e '.protected_changes | numbers' "$RUNNER_TEMP/diff.json")
+            echo "A push to main is a merged pull request: main takes changes only through pull requests, each of which passed verdict, with the owner's review-override label for its changes to proctor/ or .github/."
+            approved_head=$GITHUB_SHA
+          else
+            "$PROCTOR" ci approval --config proctor/proctor.yaml --label review-override --owner "$OWNER" > "$RUNNER_TEMP/approval.json"
+            jq . "$RUNNER_TEMP/approval.json"
+            changes=$(jq -e '.protected_changes | numbers' "$RUNNER_TEMP/approval.json")
+            approved_head=$(jq -r '.approved_head // empty' "$RUNNER_TEMP/approval.json")
+          fi
+          approved=false
+          if [ -n "$approved_head" ]; then
+            approved=true
+          fi
+          echo "$changes protected change(s) from $BASE to $GITHUB_SHA; approved: $approved"
+          {
+            echo "changes=$changes"
+            echo "approved=$approved"
+            echo "approved_head=$approved_head"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      subject: ${{ steps.subject.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build gopamin and fill the module cache with every shape, with the network on
+        id: subject
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          sh proctor/env/ci-build.sh "$RUNNER_TEMP/subject.tar"
+          sum=$(sha256sum "$RUNNER_TEMP/subject.tar" | cut -d' ' -f1)
+          echo "subject.tar sha256 $sum"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: subject
+          path: ${{ runner.temp }}/subject.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  verify:
+    name: verify
+    needs: [release, approval, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # Proctor verifies the job's OIDC token (MODE-03)
+    steps:
+      - name: Check the runner
+        run: |
+          if [ "$(uname -m)" != x86_64 ]; then
+            echo "::error::Proctor's archive here is linux-amd64; this runner is $(uname -m)."
+            exit 1
+          fi
+          echo "Docker Engine $(docker version --format '{{.Server.Version}}'), $(nproc) CPUs"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
+      - name: Find the base
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              test "$(git rev-parse --verify 'HEAD^2^{commit}')" = "$PR_HEAD"
+              base=$(git rev-parse --verify 'HEAD^1^{commit}')
+              echo "tested $(git rev-parse HEAD), the test merge of $PR_HEAD into $base"
+              ;;
+            push)
+              test "$(git rev-parse --verify 'HEAD^{commit}')" = "$GITHUB_SHA"
+              if ! printf '%s\n' "$BEFORE" | grep -qxE '[0-9a-f]{40}' || [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+                echo "::error::The push to main has no earlier commit ('$BEFORE') to take as the base."
+                exit 1
+              fi
+              base=$(git rev-parse --verify "$BEFORE^{commit}")
+              git merge-base --is-ancestor "$base" HEAD
+              echo "tested $GITHUB_SHA, pushed to main on top of $base"
+              ;;
+            *)
+              echo "::error::The workflow doesn't handle the $EVENT event."
+              exit 1
+              ;;
+          esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: subject
+          path: ${{ runner.temp }}/subject-artifact
+      - name: Unpack the build job's gopamin and module cache
+        env:
+          SUBJECT: ${{ needs.build.outputs.subject }}
+        run: |
+          tarball="$RUNNER_TEMP/subject-artifact/subject.tar"
+          echo "$SUBJECT  $tarball" | sha256sum --strict -c -
+          tar -tvf "$tarball" > "$RUNNER_TEMP/subject-list"
+          if grep -vqE '^[-d]' "$RUNNER_TEMP/subject-list"; then
+            echo "::error::subject.tar holds something other than regular files and folders."
+            exit 1
+          fi
+          tar -tf "$tarball" > "$RUNNER_TEMP/subject-names"
+          if grep -vqxE 'gopamin|modcache(/.*)?' "$RUNNER_TEMP/subject-names"; then
+            echo "::error::subject.tar holds something other than gopamin and modcache/."
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/subject"
+          tar -xf "$tarball" -C "$RUNNER_TEMP/subject" --no-same-owner
+          rm -f "$tarball"
+      - name: Download Proctor and check its signed provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -qxE 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::The release job gave the tag '$TAG', not v<major>.<minor>.<patch>."
+            exit 1
+          fi
+          version=${TAG#v}
+          name="proctor-$version-linux-amd64"
+          dl="$RUNNER_TEMP/proctor-download"
+          rm -rf "$dl"
+          mkdir -p "$dl"
+          for f in "$name.tar.gz" SHA256SUMS; do
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$dl/$f" "https://github.com/$PROCTOR_REPO/releases/download/$TAG/$f"
+            gh attestation verify "$dl/$f" -R "$PROCTOR_REPO" --signer-workflow "$PROCTOR_REPO/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG" --deny-self-hosted-runners
+          done
+          sum=$(awk -v n="$name.tar.gz" 'NF == 2 && $2 == n { print $1 }' "$dl/SHA256SUMS")
+          if ! printf '%s\n' "$sum" | grep -qxE '[0-9a-f]{64}'; then
+            echo "::error::The release's SHA256SUMS has no single line for $name.tar.gz."
+            exit 1
+          fi
+          echo "$sum  $dl/$name.tar.gz" | sha256sum --strict -c -
+          dist="$RUNNER_TEMP/proctor-dist"
+          rm -rf "$dist"
+          mkdir -p "$dist"
+          tar -xzf "$dl/$name.tar.gz" -C "$dist" --no-same-owner
+          bin="$dist/$name"
+          (cd "$bin" && sha256sum --strict -c SHA256SUMS)
+          test "$("$bin/proctor" version)" = "$version"
+          test -x "$bin/proctor-driver-cli"
+          echo "Proctor $TAG, archive sha256 $sum, proctor sha256 $(sha256sum "$bin/proctor" | cut -d' ' -f1)"
+          echo "PROCTOR=$bin/proctor" >> "$GITHUB_ENV"
+      - name: Run Proctor
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ steps.base.outputs.base }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
+        run: |
+          case "$EVENT" in
+            pull_request) set -- --pr-head "$PR_HEAD" ;;
+            push) set -- --base "$BASE" ;;
+            *)
+              echo "::error::The workflow doesn't handle the $EVENT event."
+              exit 1
+              ;;
+          esac
+          if [ -n "$APPROVED_HEAD" ]; then
+            set -- "$@" --approved-head "$APPROVED_HEAD"
+          fi
+          echo "running proctor with sha256 $(sha256sum "$PROCTOR" | cut -d' ' -f1)"
+          "$PROCTOR" run --authoritative --config proctor/proctor.yaml --base-environment \
+            --environment-var "GOPAMIN_CI_SUBJECT=$RUNNER_TEMP/subject" --environment-var SANDBOX_BASE_IMAGE \
+            --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proctor-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report-${{ github.run_attempt }}.json
+          if-no-files-found: error
+
+  verdict:
+    name: verdict
+    needs: [release, approval, build, verify]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # the pull request's files
+    steps:
+      - name: Download this attempt's report
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proctor-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/report
+      - name: Download Proctor and check its signed provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -qxE 'v[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::The release job gave the tag '$TAG', not v<major>.<minor>.<patch>."
+            exit 1
+          fi
+          version=${TAG#v}
+          name="proctor-$version-linux-amd64"
+          dl="$RUNNER_TEMP/proctor-download"
+          rm -rf "$dl"
+          mkdir -p "$dl"
+          for f in "$name.tar.gz" SHA256SUMS; do
+            curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$dl/$f" "https://github.com/$PROCTOR_REPO/releases/download/$TAG/$f"
+            gh attestation verify "$dl/$f" -R "$PROCTOR_REPO" --signer-workflow "$PROCTOR_REPO/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG" --deny-self-hosted-runners
+          done
+          sum=$(awk -v n="$name.tar.gz" 'NF == 2 && $2 == n { print $1 }' "$dl/SHA256SUMS")
+          if ! printf '%s\n' "$sum" | grep -qxE '[0-9a-f]{64}'; then
+            echo "::error::The release's SHA256SUMS has no single line for $name.tar.gz."
+            exit 1
+          fi
+          echo "$sum  $dl/$name.tar.gz" | sha256sum --strict -c -
+          dist="$RUNNER_TEMP/proctor-dist"
+          rm -rf "$dist"
+          mkdir -p "$dist"
+          tar -xzf "$dl/$name.tar.gz" -C "$dist" --no-same-owner
+          bin="$dist/$name"
+          (cd "$bin" && sha256sum --strict -c SHA256SUMS)
+          test "$("$bin/proctor" version)" = "$version"
+          echo "Proctor $TAG, archive sha256 $sum, proctor sha256 $(sha256sum "$bin/proctor" | cut -d' ' -f1)"
+          echo "PROCTOR=$bin/proctor" >> "$GITHUB_ENV"
+      - name: Every job succeeded and the report passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TAG: ${{ needs.release.outputs.tag }}
+          CHANGES: ${{ needs.approval.outputs.changes }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          "$PROCTOR" report verdict --github --needs "$NEEDS" --proctor-version "$TAG" \
+            --protected-changes "$CHANGES" --allow-unproven sandbox "$RUNNER_TEMP/report/report-$RUN_ATTEMPT.json"
+      - name: The owner allowed any change to proctor/ or .github/
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          CHANGES: ${{ needs.approval.outputs.changes }}
+          APPROVED: ${{ needs.approval.outputs.approved }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$CHANGES" | grep -qxE '[0-9]+'; then
+            echo "::error::The approval job counted no protected changes."
+            exit 1
+          fi
+          report="$RUNNER_TEMP/report/report-$RUN_ATTEMPT.json"
+          guarded=0
+          if [ "$EVENT" = pull_request ]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/files"
+            guarded=$(grep -cE '^(proctor|\.github)/' "$RUNNER_TEMP/files" || true)
+          fi
+          summary="$guarded file(s) in proctor/ or .github/, $CHANGES protected change(s), $(jq -r '.protected_changes.weakenings | length' "$report") weakening(s)"
+          if [ "$guarded" = 0 ] && [ "$CHANGES" = 0 ]; then
+            echo "The commit changes nothing in proctor/ or .github/ and makes no protected change."
+            exit 0
+          fi
+          if [ "$APPROVED" = true ]; then
+            echo "The owner ($OWNER) allowed these changes ($summary): the review-override label was added after the latest push, or this is a push to main."
+            exit 0
+          fi
+          echo "::error title=Protected changes::This pull request makes $summary, listed in the verify job's summary. The cli commands start only with --approved-head (INT-23), and the workflow runs as the pull request has it, so verdict passes once the owner ($OWNER) adds the review-override label after the latest push."
+          exit 1

@@ -1,0 +1,67 @@
+# The gopamin new flags of every project shape a scenario generates, one per line.
+# prepare.sh generates each one with the network on, into the shared module cache,
+# then again with GOPROXY=off to prove the cache holds it. Go selects other module
+# versions for other combinations, so a shape missing here can fail offline with
+# "module lookup disabled by GOPROXY=off": add it here in the same change as the
+# scenario. The first block has each value alone, the second a few combinations.
+-t hello-world -l log
+-t hello-world -l slog
+-t hello-world -l logrus
+-t hello-world -l zap
+-t hello-world -d mysql -l slog
+-t hello-world -d mariadb -l slog
+-t hello-world -d postgres -l slog
+-t hello-world -d sqlite -l slog
+-t hello-world -d mongodb -l slog
+-t hello-world -d cassandra -l slog
+-t hello-world -d dynamodb -l slog
+-t hello-world -d badgerdb -l slog
+-t api -f echo -l slog
+-t api -f chi -l slog
+-t api -f gin -l slog
+-t api -f http -l slog
+-t api -f gorilla -l slog
+-t api -f httprouter -l slog
+-t api -f graphql -l slog
+-t api -f http -o otel -l slog
+-t api -f http -a jwt -l slog
+-t api -f http -s swagger -l slog
+-t web-app -f echo -l slog
+-t web-app -f chi -l slog
+-t web-app -f gin -l slog
+-t web-app -f http -l slog
+-t web-app -f gorilla -l slog
+-t web-app -f httprouter -l slog
+-t web-app -f http -o otel -l slog
+-t worker -b kafka -l slog
+-t worker -b rabbitmq -l slog
+-t worker -b redis -l slog
+-t worker -b kafka -o otel -l slog
+-t api -f echo -d mysql -b kafka -o otel -a jwt -s swagger -c github -l slog
+-t api -f chi -d postgres -b rabbitmq -c gitlab -l logrus
+-t api -f gin -d mongodb -b redis -l zap
+-t api -f httprouter -d sqlite -l slog
+-t api -f gorilla -d cassandra -l slog
+-t api -f graphql -d dynamodb -l slog
+-t api -f http -d badgerdb -l slog
+-t web-app -f http -d mariadb -o otel -l slog
+-t worker -b kafka -d postgres -o otel -l slog
+-t worker -b rabbitmq -l zap
+-t worker -b redis -d mongodb -l logrus
+-t api -f gin -d postgres -b kafka -o otel -l zap
+# validation.yaml's accepted rows (val-101..val-111), which between them use every value of every flag.
+-t hello-world -d mysql -c github -l log
+-t hello-world -c gitlab -l logrus
+-t api -f echo -d postgres -b kafka -o otel -a jwt -s swagger -c gitlab -l slog
+-t api -f chi -d mongodb -b redis -a jwt -l zap
+-t api -f gin -d sqlite -s swagger -c github -l logrus
+-t api -f graphql -d cassandra -b rabbitmq -o otel -a jwt -l log
+-t api -f httprouter -d dynamodb -l slog
+-t web-app -f gorilla -d mariadb -b rabbitmq -o otel -c github -l logrus
+-t web-app -f http -c gitlab -l zap
+-t worker -d badgerdb -b kafka -o otel -c gitlab -l log
+-t worker -b redis -c github -l slog
+-t api -f http -l logrus
+-t web-app -f http -l zap
+-t hello-world -c github -l log
+-t hello-world -c gitlab -l log

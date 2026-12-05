@@ -1,0 +1,693 @@
+scenarios:
+  - id: gen-050
+    name: "a project with -c github holds .github/workflows/ci.yml and no .gitlab-ci.yml: a read-only workflow on pushes to main and pull requests whose one job checks out and sets up Go with actions pinned to a commit, then builds, tests, lints and checks the architecture"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "ci-github-${run.id}", "-t", "hello-world", "-c", "github", "-l", "log"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "ci-github-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["ci-github-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+          absent:
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+      - id: workflow
+        do: cli.run
+        with: { command: generate-yaml, args: ["ci-github-${run.id}", ".github/workflows/ci.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.name: "CI"
+            $.stdout_json.on: { "push": { "branches": ["main"] }, "pull_request": null }
+            $.stdout_json.permissions: { "contents": "read" }
+            $.stdout_json.jobs.verify['runs-on']: "ubuntu-latest"
+            $.stdout_json.jobs.verify.steps[0].with: { "persist-credentials": false }
+            $.stdout_json.jobs.verify.steps[1].with: { "go-version-file": "go.mod", "check-latest": true }
+            $.stdout_json.jobs.verify.steps[2]: { "name": "Build", "run": "go build ./..." }
+            $.stdout_json.jobs.verify.steps[3]: { "name": "Test", "run": "go test ./..." }
+            $.stdout_json.jobs.verify.steps[4]: { "name": "Lint", "run": "make lint" }
+            $.stdout_json.jobs.verify.steps[5]: { "name": "Architecture check", "run": "make arch-check" }
+          keys:
+            $.stdout_json: ["name", "on", "permissions", "jobs"]
+            $.stdout_json.jobs: ["verify"]
+            $.stdout_json.jobs.verify: ["runs-on", "steps"]
+          length:
+            $.stdout_json.jobs.verify.steps: 6
+          matches:
+            $.stdout_json.jobs.verify.steps[0].uses: "actions/checkout@[0-9a-f]{40}"
+            $.stdout_json.jobs.verify.steps[1].uses: "actions/setup-go@[0-9a-f]{40}"
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["ci-github-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-051
+    name: "a project with -c gitlab holds .gitlab-ci.yml and no GitHub workflow: one verify stage on the golang image of the generated Go version that builds, tests, lints and checks the architecture"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "ci-gitlab-${run.id}", "-t", "hello-world", "-c", "gitlab", "-l", "log"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "ci-gitlab-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["ci-gitlab-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['.gitlab-ci.yml']"
+          absent:
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+      - id: pipeline
+        do: cli.run
+        with: { command: generate-yaml, args: ["ci-gitlab-${run.id}", ".gitlab-ci.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json:
+              stages: ["verify"]
+              verify:
+                stage: "verify"
+                image: "golang:1.27.3"
+                script: ["go build ./...", "go test ./...", "make lint", "make arch-check"]
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["ci-gitlab-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-060
+    name: an api project with -o otel holds the OpenTelemetry adapter and a collector config, a compose file with only the otel-collector service on 127.0.0.1:4317 and 4318, an OTEL_ block, the OTel modules with otelhttp at their pinned versions, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-otel-${run.id}", "-t", "api", "-f", "http", "-o", "otel", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-otel-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-otel-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.72.0"
+              go.opentelemetry.io/otel: "v1.47.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.47.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.47.0"
+              go.opentelemetry.io/otel/sdk: "v1.47.0"
+              go.opentelemetry.io/otel/sdk/metric: "v1.47.0"
+              go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp: "v0.72.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-otel-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.components['observability']": { "in": "internal/adapters/observability" }
+            "$.stdout_json.deps['observability']": { "mayDependOn": ["shared"], "anyVendorDeps": true }
+            "$.stdout_json.deps['cmd-server']":
+              mayDependOn:
+                - "shared"
+                - "user-domain"
+                - "user-ports"
+                - "user-services"
+                - "repositories"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "handlers"
+                - "api-response"
+                - "observability"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "observability"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-otel-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json:
+              services:
+                otel-collector:
+                  image: "otel/opentelemetry-collector-contrib:0.128.0"
+                  command: ["--config=/etc/otel/config.yaml"]
+                  volumes: ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
+                  ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+      - id: collector
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-otel-${run.id}", "configs/otel-collector.yaml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json:
+              receivers:
+                otlp:
+                  protocols: { "grpc": { "endpoint": "0.0.0.0:4317" }, "http": { "endpoint": "0.0.0.0:4318" } }
+              processors: { "batch": {} }
+              exporters: { "debug": { "verbosity": "detailed" } }
+              service:
+                pipelines:
+                  traces: { "receivers": ["otlp"], "processors": ["batch"], "exporters": ["debug"] }
+                  metrics: { "receivers": ["otlp"], "processors": ["batch"], "exporters": ["debug"] }
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-otel-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.OTEL_SERVICE_NAME: "api-otel-${run.id}"
+            $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4317"
+            $.stdout_json.OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=development"
+            $.stdout_json.OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
+            $.stdout_json.OTEL_TRACES_SAMPLER_ARG: "1.0"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "PORT"
+              - "CORS_ALLOWED_ORIGINS"
+              - "OTEL_SERVICE_NAME"
+              - "OTEL_EXPORTER_OTLP_ENDPOINT"
+              - "OTEL_RESOURCE_ATTRIBUTES"
+              - "OTEL_TRACES_SAMPLER"
+              - "OTEL_TRACES_SAMPLER_ARG"
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["api-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+              - "docker-up"
+              - "docker-down"
+              - "docker-down-rm-vol"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 23, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-otel-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-061
+    name: a worker project with -o otel holds the OpenTelemetry adapter, a compose file with the kafka and otel-collector services, KAFKA_ and OTEL_ blocks, the OTel modules without otelhttp, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "wk-otel-${run.id}", "-t", "worker", "-b", "kafka", "-o", "otel", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "wk-otel-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["wk-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['configs/otel-collector.yaml']"
+            - "$.stdout_json.files['docker-compose.yml']"
+          absent:
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/health/health.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+            - "$.stdout_json.files['internal/core/user/ports/event-publisher.interface.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["wk-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "wk-otel-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.72.0"
+              go.opentelemetry.io/otel: "v1.47.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.47.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.47.0"
+              go.opentelemetry.io/otel/sdk: "v1.47.0"
+              go.opentelemetry.io/otel/sdk/metric: "v1.47.0"
+              github.com/segmentio/kafka-go: "v0.4.51"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["wk-otel-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['cmd']":
+              mayDependOn:
+                - "shared"
+                - "loggers"
+                - "configs"
+                - "tools"
+                - "user-domain"
+                - "brokers"
+                - "events"
+                - "observability"
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "loggers"
+              - "brokers"
+              - "events"
+              - "observability"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: compose
+        do: cli.run
+        with: { command: generate-yaml, args: ["wk-otel-${run.id}", "docker-compose.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.services['kafka'].image": "apache/kafka:3.9.0"
+            "$.stdout_json.services['kafka'].healthcheck":
+              test:
+                - "CMD-SHELL"
+                - "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"
+              interval: "10s"
+              timeout: "10s"
+              retries: 10
+              start_period: "20s"
+            "$.stdout_json.services['kafka'].environment.KAFKA_NODE_ID": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_PROCESS_ROLES": "broker,controller"
+            "$.stdout_json.services['kafka'].environment.KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093"
+            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093"
+            "$.stdout_json.services['kafka'].environment.KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER"
+            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+            "$.stdout_json.services['kafka'].environment.KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT"
+            "$.stdout_json.services['kafka'].environment.KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": 1
+            "$.stdout_json.services['kafka'].environment.KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": 0
+            "$.stdout_json.services['otel-collector']":
+              image: "otel/opentelemetry-collector-contrib:0.128.0"
+              command: ["--config=/etc/otel/config.yaml"]
+              volumes: ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
+              ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+          keys:
+            $.stdout_json: ["services"]
+            $.stdout_json.services: ["kafka", "otel-collector"]
+            "$.stdout_json.services['kafka']": ["image", "ports", "environment", "healthcheck"]
+            "$.stdout_json.services['kafka'].environment":
+              - "KAFKA_NODE_ID"
+              - "KAFKA_PROCESS_ROLES"
+              - "KAFKA_CONTROLLER_QUORUM_VOTERS"
+              - "KAFKA_LISTENERS"
+              - "KAFKA_CONTROLLER_LISTENER_NAMES"
+              - "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP"
+              - "KAFKA_INTER_BROKER_LISTENER_NAME"
+              - "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR"
+              - "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR"
+              - "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR"
+              - "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS"
+              - "KAFKA_ADVERTISED_LISTENERS"
+          matches:
+            "$.stdout_json.services['kafka'].ports[0]": "127\\.0\\.0\\.1:\\$\\{KAFKA_PORT\\}:9092"
+            "$.stdout_json.services['kafka'].environment.KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://localhost:\\$\\{KAFKA_PORT\\}"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["wk-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "wk-otel-${run.id}"
+            $.stdout_json.KAFKA_BROKER: "localhost:9092"
+            $.stdout_json.KAFKA_PORT: "9092"
+            $.stdout_json.KAFKA_TOPIC: "wk-otel-${run.id}-users"
+            $.stdout_json.KAFKA_GROUP_ID: "wk-otel-${run.id}"
+            $.stdout_json.OTEL_SERVICE_NAME: "wk-otel-${run.id}"
+            $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4317"
+            $.stdout_json.OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=development"
+            $.stdout_json.OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
+            $.stdout_json.OTEL_TRACES_SAMPLER_ARG: "1.0"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "KAFKA_BROKER"
+              - "KAFKA_PORT"
+              - "KAFKA_TOPIC"
+              - "KAFKA_GROUP_ID"
+              - "OTEL_SERVICE_NAME"
+              - "OTEL_EXPORTER_OTLP_ENDPOINT"
+              - "OTEL_RESOURCE_ATTRIBUTES"
+              - "OTEL_TRACES_SAMPLER"
+              - "OTEL_TRACES_SAMPLER_ARG"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["wk-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 13, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["wk-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["wk-otel-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-070
+    name: an api project with -a jwt holds the auth adapter and the hash-password command, prints a one-time demo password that .env never holds, writes a random JWT secret and the password's PBKDF2 hash, adds the hash-password target and the cmd-hashpassword component, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-jwt-${run.id}", "-t", "api", "-f", "http", "-a", "jwt", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-jwt-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+          matches:
+            $.stdout_text: "(?s).* project has been successfully created\\. [^\\n]*\\nDemo login for POST /login: username \"admin\", password \"[A-Za-z0-9_-]{22}\"\\.\\nThis is the only time the password is shown; \\.env keeps only its hash\\. Run `make hash-password` to set a new one\\.\\n"
+        save:
+          demo_password: { from: $.stdout_text, capture: 'password "([A-Za-z0-9_-]+)"', secret: true }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-jwt-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['docker-compose.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-jwt-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-jwt-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/golang-jwt/jwt/v5: "v5.3.1"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-jwt-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.components['cmd-hashpassword']": { "in": "cmd/hashpassword" }
+            "$.stdout_json.deps['cmd-hashpassword']": { "mayDependOn": ["handlers"] }
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "cmd-hashpassword"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-jwt-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-jwt-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.JWT_TTL: "15m"
+            $.stdout_json.JWT_ISSUER: "api-jwt-${run.id}"
+            $.stdout_json.JWT_AUDIENCE: "api-jwt-${run.id}"
+            $.stdout_json.AUTH_USERNAME: "admin"
+          keys:
+            $.stdout_json:
+              - "PROJECT_NAME"
+              - "PORT"
+              - "CORS_ALLOWED_ORIGINS"
+              - "JWT_TTL"
+              - "JWT_ISSUER"
+              - "JWT_AUDIENCE"
+              - "AUTH_USERNAME"
+              - "JWT_SECRET"
+              - "AUTH_PASSWORD_HASH"
+          matches:
+            $.stdout_json.JWT_SECRET: "[A-Za-z0-9_-]{43}"
+            $.stdout_json.AUTH_PASSWORD_HASH: "pbkdf2-sha256:600000:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}"
+      - id: env-text
+        do: cli.run
+        with: { command: read, args: ["api-jwt-${run.id}", ".env"] }
+        expect:
+          equal:
+            $.exit_code: 0
+          excludes:
+            $.stdout_text: "${demo_password}"
+      - id: makefile
+        do: cli.run
+        with: { command: generate-make, args: ["api-jwt-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets:
+              - "run"
+              - "hash-password"
+              - "test"
+              - "test-cover"
+              - "fix"
+              - "fix-check"
+              - "lint"
+              - "arch"
+              - "arch-check"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-jwt-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 24, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-jwt-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-jwt-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-080
+    name: an api project with -s swagger holds an OpenAPI 3.0.3 document titled after the project that describes the users routes and the health probes, with no security scheme or /login without -a jwt, and the Swagger UI handler, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-swagger-${run.id}", "-t", "api", "-f", "http", "-s", "swagger", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-swagger-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-swagger-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-swagger-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-swagger-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/swaggest/swgui: "v1.8.9"
+      - id: openapi
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-swagger-${run.id}", "internal/adapters/api/openapi.yaml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.openapi: "3.0.3"
+            $.stdout_json.info.title: "api-swagger-${run.id} API"
+            $.stdout_json.info.version: "1.0.0"
+            $.stdout_json.servers: [{ "url": "/", "description": "This server" }]
+            $.stdout_json.security: []
+          keys:
+            $.stdout_json.paths: ["/api/v1/users", "/api/v1/users/{id}", "/healthz", "/readyz"]
+            "$.stdout_json.paths['/api/v1/users']": ["get", "post"]
+            "$.stdout_json.paths['/api/v1/users/{id}']": ["parameters", "get", "put", "delete"]
+            $.stdout_json.components: ["schemas"]
+          absent:
+            - "$.stdout_json.paths['/api/v1/users'].get.security"
+            - $.stdout_json.components.securitySchemes
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-swagger-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 23, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-swagger-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-swagger-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }

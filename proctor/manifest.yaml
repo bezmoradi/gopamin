@@ -1,0 +1,15 @@
+specifications:
+  - id: basics
+    path: specs/basics.yaml
+  - id: edges
+    path: specs/edges.yaml
+  - id: validation
+    path: specs/validation.yaml
+  - id: generate-types
+    path: specs/generate-types.yaml
+  - id: generate-frameworks
+    path: specs/generate-frameworks.yaml
+  - id: generate-data
+    path: specs/generate-data.yaml
+  - id: generate-options
+    path: specs/generate-options.yaml

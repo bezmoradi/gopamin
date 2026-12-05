@@ -1,0 +1,1129 @@
+scenarios:
+  - id: gen-010
+    name: an api project with -f echo holds the echo routes and user handlers and the REST response types, no other framework's routes, requires github.com/labstack/echo/v5 at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-echo-${run.id}", "-t", "api", "-f", "echo", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-echo-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/echo/users.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-echo-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/labstack/echo/v5: "v5.4.4"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-echo-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "api-response"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-echo-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 22, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-echo-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-011
+    name: an api project with -f chi holds the chi routes and user handlers and the REST response types, no other framework's routes, requires github.com/go-chi/chi/v5 at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-chi-${run.id}", "-t", "api", "-f", "chi", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-chi-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/users.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-chi-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/go-chi/chi/v5: "v5.5.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-chi-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "api-response"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-chi-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 22, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-chi-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-012
+    name: an api project with -f gin holds the gin routes and user handlers and the REST response types, no other framework's routes, requires github.com/gin-gonic/gin at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-gin-${run.id}", "-t", "api", "-f", "gin", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-gin-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/users.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-gin-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/gin-gonic/gin: "v1.12.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-gin-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "api-response"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-gin-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 22, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-gin-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-013
+    name: an api project with -f gorilla holds the gorilla routes and user handlers and the REST response types, no other framework's routes, requires github.com/gorilla/mux at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-gorilla-${run.id}", "-t", "api", "-f", "gorilla", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-gorilla-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/users.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-gorilla-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/gorilla/mux: "v1.8.1"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-gorilla-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "api-response"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-gorilla-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 22, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-gorilla-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-014
+    name: an api project with -f httprouter holds the httprouter routes and user handlers and the REST response types, no other framework's routes, requires github.com/julienschmidt/httprouter at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-httprouter-${run.id}", "-t", "api", "-f", "httprouter", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-httprouter-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/users.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-httprouter-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/julienschmidt/httprouter: "v1.3.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-httprouter-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "api-response"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-httprouter-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 22, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-httprouter-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-015
+    name: an api project with -f graphql holds one GraphQL handler and no REST routes, response types or OpenAPI files, requires graphql-go at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-graphql-${run.id}", "-t", "api", "-f", "graphql", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-graphql-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['cmd/server/server.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/health/health.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/routes.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-graphql-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/graphql-go/graphql: "v0.8.1"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-graphql-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-graphql-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.GRAPHQL_INTROSPECTION: "false"
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS", "GRAPHQL_INTROSPECTION"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 18, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-020
+    name: a web-app project with -f echo holds the echo routes and user handlers and the embedded web assets, no other framework's routes and no REST response types, requires github.com/labstack/echo/v5 at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "web-echo-${run.id}", "-t", "web-app", "-f", "echo", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "web-echo-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["web-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/echo/users.go']"
+            - "$.stdout_json.files['internal/web/static/styles.css']"
+            - "$.stdout_json.files['internal/web/templates/error.html']"
+            - "$.stdout_json.files['internal/web/templates/user.html']"
+            - "$.stdout_json.files['internal/web/templates/users.html']"
+            - "$.stdout_json.files['internal/web/web.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["web-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "web-echo-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/labstack/echo/v5: "v5.4.4"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["web-echo-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "web"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "web"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["web-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 20, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["web-echo-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["web-echo-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-021
+    name: a web-app project with -f chi holds the chi routes and user handlers and the embedded web assets, no other framework's routes and no REST response types, requires github.com/go-chi/chi/v5 at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "web-chi-${run.id}", "-t", "web-app", "-f", "chi", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "web-chi-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["web-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/users.go']"
+            - "$.stdout_json.files['internal/web/static/styles.css']"
+            - "$.stdout_json.files['internal/web/templates/error.html']"
+            - "$.stdout_json.files['internal/web/templates/user.html']"
+            - "$.stdout_json.files['internal/web/templates/users.html']"
+            - "$.stdout_json.files['internal/web/web.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["web-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "web-chi-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/go-chi/chi/v5: "v5.5.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["web-chi-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "web"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "web"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["web-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 20, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["web-chi-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["web-chi-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-022
+    name: a web-app project with -f gin holds the gin routes and user handlers and the embedded web assets, no other framework's routes and no REST response types, requires github.com/gin-gonic/gin at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "web-gin-${run.id}", "-t", "web-app", "-f", "gin", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "web-gin-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["web-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/users.go']"
+            - "$.stdout_json.files['internal/web/static/styles.css']"
+            - "$.stdout_json.files['internal/web/templates/error.html']"
+            - "$.stdout_json.files['internal/web/templates/user.html']"
+            - "$.stdout_json.files['internal/web/templates/users.html']"
+            - "$.stdout_json.files['internal/web/web.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["web-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "web-gin-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/gin-gonic/gin: "v1.12.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["web-gin-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "web"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "web"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["web-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 20, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["web-gin-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["web-gin-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-023
+    name: a web-app project with -f gorilla holds the gorilla routes and user handlers and the embedded web assets, no other framework's routes and no REST response types, requires github.com/gorilla/mux at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "web-gorilla-${run.id}", "-t", "web-app", "-f", "gorilla", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "web-gorilla-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["web-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/users.go']"
+            - "$.stdout_json.files['internal/web/static/styles.css']"
+            - "$.stdout_json.files['internal/web/templates/error.html']"
+            - "$.stdout_json.files['internal/web/templates/user.html']"
+            - "$.stdout_json.files['internal/web/templates/users.html']"
+            - "$.stdout_json.files['internal/web/web.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["web-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "web-gorilla-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/gorilla/mux: "v1.8.1"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["web-gorilla-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "web"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "web"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["web-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 20, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["web-gorilla-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["web-gorilla-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-024
+    name: a web-app project with -f httprouter holds the httprouter routes and user handlers and the embedded web assets, no other framework's routes and no REST response types, requires github.com/julienschmidt/httprouter at its pinned version, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "web-httprouter-${run.id}", "-t", "web-app", "-f", "httprouter", "-l", "slog"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "web-httprouter-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["web-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/httprouter/users.go']"
+            - "$.stdout_json.files['internal/web/static/styles.css']"
+            - "$.stdout_json.files['internal/web/templates/error.html']"
+            - "$.stdout_json.files['internal/web/templates/user.html']"
+            - "$.stdout_json.files['internal/web/templates/users.html']"
+            - "$.stdout_json.files['internal/web/web.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/echo/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/chi/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gin/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/gorilla/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/http/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["web-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "web-httprouter-${run.id}"
+            $.stdout_json.go: "1.27.3"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/julienschmidt/httprouter: "v1.3.0"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["web-httprouter-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "web"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "web"
+              - "configs"
+              - "tools"
+              - "cmd"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["web-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 20, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["web-httprouter-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["web-httprouter-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
