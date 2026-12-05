@@ -38,7 +38,7 @@ From a clean checkout, with `<version>` equal to `VERSION` in `internal/commands
 
 Only the owner (`bezmoradi`) can release: `.github/workflows/release.yml` refuses a tag pushed by anyone else, one not on `main`, one that doesn't equal `VERSION`, and a commit whose Proctor run on `main` didn't pass.
 
-1. Set `VERSION` in `internal/commands/constants.go` to the new version (`vX.Y.Z`), and the version the `gopamin version` scenarios in `proctor/specs/basics.yaml` and `proctor/specs/edges.yaml` expect, and merge that to `main`.
+1. Set `VERSION` in `internal/commands/constants.go` to the new version (`vX.Y.Z`), and merge that to `main`. The Proctor scenarios check only the version's format, so the bump changes nothing in `proctor/`.
 2. Tag `main` and push the tag:
 
    ```sh

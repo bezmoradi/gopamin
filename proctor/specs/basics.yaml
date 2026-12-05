@@ -1,12 +1,13 @@
 scenarios:
   - id: bas-001
-    name: gopamin version prints the release in internal/commands/constants.go
+    name: gopamin version prints its release as vMAJOR.MINOR.PATCH; release.yml checks the number against the tag
     steps:
       - id: version
         do: cli.run
         with: { command: version }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Gopamin CLI Version: v1.4.0\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: 'Gopamin CLI Version: v[0-9]+\.[0-9]+\.[0-9]+\n' }
 
   - id: bas-002
     name: gopamin --help and gopamin help print the same command list, without the hidden completion command
