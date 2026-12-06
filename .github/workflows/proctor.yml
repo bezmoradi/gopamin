@@ -18,7 +18,7 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
-  PROCTOR_SERIES: "0.8"
+  PROCTOR_SERIES: "0.10"
   OWNER: bezmoradi
   SANDBOX_BASE_IMAGE: docker.io/library/buildpack-deps:noble@sha256:924bf5a2e44d8ad64669df739cc3a7d331dfb0a5b41815f0ca71a4819a503e8a
 
