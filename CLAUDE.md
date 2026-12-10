@@ -17,7 +17,7 @@ curl -fsSL https://github.com/bezmoradi/gopamin/releases/latest/download/install
 go install github.com/bezmoradi/gopamin@latest
 
 # Build a release locally (needs a clean tree; VERSION must equal constants.go's without the v)
-scripts/release.sh 1.4.0 /tmp/gopamin-dist
+scripts/release.sh 1.5.0 /tmp/gopamin-dist
 
 # Run commands
 gopamin version
