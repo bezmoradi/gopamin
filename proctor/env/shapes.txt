@@ -4,64 +4,43 @@
 # versions for other combinations, so a shape missing here can fail offline with
 # "module lookup disabled by GOPROXY=off": add it here in the same change as the
 # scenario. The first block has each value alone, the second a few combinations.
--t hello-world -l log
--t hello-world -l slog
--t hello-world -l logrus
--t hello-world -l zap
--t hello-world -d mysql -l slog
--t hello-world -d mariadb -l slog
--t hello-world -d postgres -l slog
--t hello-world -d sqlite -l slog
--t hello-world -d mongodb -l slog
--t hello-world -d cassandra -l slog
--t hello-world -d dynamodb -l slog
--t hello-world -d badgerdb -l slog
--t api -f echo -l slog
--t api -f chi -l slog
--t api -f gin -l slog
--t api -f http -l slog
--t api -f gorilla -l slog
--t api -f httprouter -l slog
--t api -f graphql -l slog
--t api -f http -o otel -l slog
--t api -f http -a jwt -l slog
--t api -f http -s swagger -l slog
--t web-app -f echo -l slog
--t web-app -f chi -l slog
--t web-app -f gin -l slog
--t web-app -f http -l slog
--t web-app -f gorilla -l slog
--t web-app -f httprouter -l slog
--t web-app -f http -o otel -l slog
--t worker -b kafka -l slog
--t worker -b rabbitmq -l slog
--t worker -b redis -l slog
--t worker -b kafka -o otel -l slog
--t api -f echo -d mysql -b kafka -o otel -a jwt -s swagger -c github -l slog
--t api -f chi -d postgres -b rabbitmq -c gitlab -l logrus
--t api -f gin -d mongodb -b redis -l zap
--t api -f httprouter -d sqlite -l slog
--t api -f gorilla -d cassandra -l slog
--t api -f graphql -d dynamodb -l slog
--t api -f http -d badgerdb -l slog
--t web-app -f http -d mariadb -o otel -l slog
--t worker -b kafka -d postgres -o otel -l slog
--t worker -b rabbitmq -l zap
--t worker -b redis -d mongodb -l logrus
--t api -f gin -d postgres -b kafka -o otel -l zap
+-t hello-world
+-t api -d mysql
+-t api -d postgres
+-t api -d sqlite
+-t api -d mongodb
+-t api -d cassandra
+-t api -d dynamodb
+-t api
+-t api -p graphql
+-t api -p grpc
+-t api -o otel
+-t api -a jwt
+-t api -s swagger
+-t web-app
+-t web-app -o otel
+-t worker -b kafka
+-t worker -b rabbitmq
+-t worker -b redis
+-t worker -b kafka -o otel
+-t api -d mysql -b kafka -o otel -a jwt -s swagger -c github
+-t api -d postgres -b rabbitmq -c gitlab
+-t api -d mongodb -b redis
+-t api -p graphql -d dynamodb
+-t api -p grpc -d postgres -b kafka -o otel -a jwt -c github
+-t worker -b kafka -d postgres -o otel
+-t worker -b redis -d mongodb
+-t api -d postgres -b kafka -o otel
 # validation.yaml's accepted rows (val-101..val-111), which between them use every value of every flag.
--t hello-world -d mysql -c github -l log
--t hello-world -c gitlab -l logrus
--t api -f echo -d postgres -b kafka -o otel -a jwt -s swagger -c gitlab -l slog
--t api -f chi -d mongodb -b redis -a jwt -l zap
--t api -f gin -d sqlite -s swagger -c github -l logrus
--t api -f graphql -d cassandra -b rabbitmq -o otel -a jwt -l log
--t api -f httprouter -d dynamodb -l slog
--t web-app -f gorilla -d mariadb -b rabbitmq -o otel -c github -l logrus
--t web-app -f http -c gitlab -l zap
--t worker -d badgerdb -b kafka -o otel -c gitlab -l log
--t worker -b redis -c github -l slog
--t api -f http -l logrus
--t web-app -f http -l zap
--t hello-world -c github -l log
--t hello-world -c gitlab -l log
+-t api -d mysql -c github
+-t hello-world -c gitlab
+-t api -d postgres -b kafka -o otel -a jwt -s swagger -c gitlab
+-t api -d mongodb -b redis -a jwt
+-t api -d sqlite -s swagger -c github
+-t api -p graphql -d cassandra -b rabbitmq -o otel -a jwt
+-t web-app -d mysql -b rabbitmq -o otel -c github
+-t web-app -c gitlab
+-t worker -d sqlite -b kafka -o otel -c gitlab
+-t worker -b redis -d mysql -c github
+-t hello-world -c github
+-t api -p rest

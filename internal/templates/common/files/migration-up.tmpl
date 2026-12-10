@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 {{- else if eq .Database "sqlite" -}}
 CREATE TABLE IF NOT EXISTS users (
-    id INTEGER NOT NULL PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT{{if eq .ProjectType "worker"}},
     event_id TEXT UNIQUE{{end}}
 );

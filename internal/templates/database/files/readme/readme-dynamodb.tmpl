@@ -17,7 +17,7 @@ DynamoDB Local keeps its data in the Docker volume `dynamodb_volume`. In order t
 $ make docker-down
 ```
 
-Although it stops the container, still the volume related to the previously-created container exits and if you run `make docker-up` again, you have access to persisted data if any.
+Although it stops the container, still the volume related to the previously-created container exists and if you run `make docker-up` again, you have access to persisted data if any.
 In order to stop the container and at the same time remove the volume related to that container, you can run the following command:
 
 ```text

@@ -1,0 +1,92 @@
+package grpc
+
+import (
+	"context"
+	"errors"
+
+	userv1 "{{.Name}}/internal/adapters/proto/user/v1"
+	"{{.Name}}/internal/core/shared"
+	"{{.Name}}/internal/core/user/domain"
+	"{{.Name}}/internal/core/user/ports"
+
+	"connectrpc.com/connect/v2"
+)
+
+type UserService struct {
+	service ports.UserServiceInterface
+	logger  shared.Logger
+}
+
+var _ userv1.UserServiceHandler = (*UserService)(nil)
+
+func NewUserService(service ports.UserServiceInterface, logger shared.Logger) *UserService {
+	return &UserService{service: service, logger: logger}
+}
+
+func (s *UserService) GetUser(ctx context.Context, req *userv1.GetUserRequest) (*userv1.GetUserResponse, error) {
+	user, err := s.service.Show(ctx, req.GetId())
+	if err != nil {
+		return nil, s.fail(ctx, "fetch user", err)
+	}
+	return &userv1.GetUserResponse{User: toMessage(user)}, nil
+}
+
+func (s *UserService) ListUsers(ctx context.Context, req *userv1.ListUsersRequest) (*userv1.ListUsersResponse, error) {
+	if req.GetPageSize() < 0 {
+		return nil, connect.NewError(connect.CodeInvalidArgument, "page_size must not be negative")
+	}
+	page, err := s.service.Index(ctx, int(req.GetPageSize()), req.GetPageToken())
+	if err != nil {
+		return nil, s.fail(ctx, "list users", err)
+	}
+	users := make([]*userv1.User, 0, len(page.Items))
+	for _, user := range page.Items {
+		users = append(users, toMessage(user))
+	}
+	return &userv1.ListUsersResponse{Users: users, NextPageToken: page.NextCursor}, nil
+}
+
+func (s *UserService) CreateUser(ctx context.Context, req *userv1.CreateUserRequest) (*userv1.CreateUserResponse, error) {
+	id, err := s.service.Create(ctx, req.GetName())
+	if err != nil {
+		return nil, s.fail(ctx, "create user", err)
+	}
+	return &userv1.CreateUserResponse{Id: id}, nil
+}
+
+func (s *UserService) UpdateUser(ctx context.Context, req *userv1.UpdateUserRequest) (*userv1.UpdateUserResponse, error) {
+	user, err := s.service.Update(ctx, req.GetId(), req.GetName())
+	if err != nil {
+		return nil, s.fail(ctx, "update user", err)
+	}
+	return &userv1.UpdateUserResponse{User: toMessage(user)}, nil
+}
+
+func (s *UserService) DeleteUser(ctx context.Context, req *userv1.DeleteUserRequest) (*userv1.DeleteUserResponse, error) {
+	if err := s.service.Delete(ctx, req.GetId()); err != nil {
+		return nil, s.fail(ctx, "delete user", err)
+	}
+	return &userv1.DeleteUserResponse{}, nil
+}
+
+func toMessage(user domain.User) *userv1.User {
+	return &userv1.User{Id: user.ID(), Name: user.Name()}
+}
+
+func (s *UserService) fail(ctx context.Context, operation string, err error) error {
+	switch {
+	case errors.Is(err, domain.ErrUserNotFound):
+		return connect.NewError(connect.CodeNotFound, domain.ErrUserNotFound.Error())
+	case domain.IsValidationError(err):
+		return connect.NewError(connect.CodeInvalidArgument, err.Error())
+	case errors.Is(err, domain.ErrInvalidCursor):
+		return connect.NewError(connect.CodeInvalidArgument, "invalid page_token")
+	}
+	s.logger.Error(ctx, operation+" failed", "error", err)
+{{- if .PublishesEvents}}
+	if errors.Is(err, domain.ErrEventPublishFailed) {
+		return connect.NewError(connect.CodeInternal, "event publish failure").WithCause(err)
+	}
+{{- end}}
+	return connect.NewError(connect.CodeInternal, "internal server error").WithCause(err)
+}

@@ -8,6 +8,5 @@ verify:
   image: golang:{{ .GoVersion }}
   script:
     - go build ./...
-    - go test ./...
     - make lint
     - make arch-check

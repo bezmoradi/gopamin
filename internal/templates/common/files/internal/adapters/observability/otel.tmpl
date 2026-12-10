@@ -1,8 +1,3 @@
-// Package observability wires OpenTelemetry for the service: OTLP/gRPC export of
-// traces and metrics (HTTP + Go runtime) to a collector, W3C context propagation,
-// and a graceful flush. It is the ONLY package that imports the OTel SDK; the core
-// stays free of it (the active span rides in context.Context). Configure everything
-// through the standard OTEL_* environment variables — see .env.
 package observability
 
 import (
@@ -25,38 +20,22 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-// serviceVersion is stamped onto every span/metric as the service.version resource
-// attribute. Bump it on release (there is no standard OTEL_* env var for it).
 const serviceVersion = "0.1.0"
 
-// errorLogInterval is the most often an OTel-internal error is logged.
 const errorLogInterval = time.Minute
 
-// noop is returned as the shutdown func on any setup failure so the caller's
-// deferred shutdown(ctx) never nil-panics — telemetry fails open, not the app.
 func noop(context.Context) error { return nil }
 
-// Setup initializes the global TracerProvider and MeterProvider from the OTEL_*
-// environment (endpoint, service.name, resource attributes, and the trace sampler
-// are all read natively by the SDK/exporters). It ALWAYS returns a non-nil shutdown
-// func; on error the returned shutdown is a no-op and the caller should log and
-// continue. Call the returned shutdown after draining traffic to flush buffers.
 func Setup(ctx context.Context, logger shared.Logger) (func(context.Context) error, error) {
-	// SDK-internal errors (an unreachable collector fails every export) go to the
-	// app's log, at most once a minute, so telemetry trouble is visible without
-	// flooding the log.
 	otel.SetErrorHandler(&errorLogger{logger: logger})
 
-	// service.instance.id tells replicas apart: without it, two instances report
-	// the same series and a backend such as Prometheus sees counters reset. It is
-	// listed before WithFromEnv, so OTEL_RESOURCE_ATTRIBUTES can override it.
-	// service.name and any extra attributes come from OTEL_SERVICE_NAME /
-	// OTEL_RESOURCE_ATTRIBUTES; service.version is stamped here.
 	res, err := resource.New(ctx,
-		resource.WithAttributes(attribute.String("service.instance.id", uuid.NewString())),
-		resource.WithFromEnv(),
+		resource.WithAttributes(
+			attribute.String("service.instance.id", uuid.NewString()),
+			attribute.String("service.version", serviceVersion),
+		),
 		resource.WithTelemetrySDK(),
-		resource.WithAttributes(attribute.String("service.version", serviceVersion)),
+		resource.WithFromEnv(),
 	)
 	if err != nil {
 		return noop, err
@@ -74,7 +53,6 @@ func Setup(ctx context.Context, logger shared.Logger) (func(context.Context) err
 	tracerProvider := sdktrace.NewTracerProvider(
 		sdktrace.WithBatcher(traceExporter),
 		sdktrace.WithResource(res),
-		// No WithSampler: OTEL_TRACES_SAMPLER / OTEL_TRACES_SAMPLER_ARG drive it.
 	)
 	otel.SetTracerProvider(tracerProvider)
 
@@ -88,7 +66,6 @@ func Setup(ctx context.Context, logger shared.Logger) (func(context.Context) err
 	)
 	otel.SetMeterProvider(meterProvider)
 
-	// Go runtime metrics (GC, goroutines, heap) via the global MeterProvider.
 	if err := runtime.Start(runtime.WithMeterProvider(meterProvider)); err != nil {
 		return func(ctx context.Context) error {
 			return errors.Join(tracerProvider.Shutdown(ctx), meterProvider.Shutdown(ctx))
@@ -100,8 +77,6 @@ func Setup(ctx context.Context, logger shared.Logger) (func(context.Context) err
 	}, nil
 }
 
-// errorLogger logs OTel-internal errors at most once per errorLogInterval, with
-// the number it dropped since the last line.
 type errorLogger struct {
 	logger     shared.Logger
 	mu         sync.Mutex
@@ -117,7 +92,7 @@ func (e *errorLogger) Handle(err error) {
 		e.suppressed++
 		return
 	}
-	e.logger.Error("opentelemetry error", "error", err, "suppressed", e.suppressed)
+	e.logger.Error(context.Background(), "opentelemetry error", "error", err, "suppressed", e.suppressed)
 	e.last = time.Now()
 	e.suppressed = 0
 }

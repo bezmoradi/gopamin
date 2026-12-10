@@ -1,21 +1,368 @@
+{{- $db := .Database -}}
+{{- $checksURL := and $db (ne $db "sqlite") -}}
+{{- $optional := or .HasHTTP (eq $db "dynamodb") (eq .Broker "redis") -}}
+{{- $boolean := or .IsGraphQL .IsGRPC .Broker (eq $db "cassandra") -}}
 package configs
 
 import (
+	"fmt"
+{{- if .HasHTTP}}
+	"net/http"
+{{- end}}
+{{- if $checksURL}}
+	"net/url"
+{{- end}}
+	"os"
 	"path/filepath"
-
-	"{{.Name}}/tools"
+{{- if $checksURL}}
+	"slices"
+{{- end}}
+{{- if or .HasHTTP $boolean}}
+	"strconv"
+{{- end}}
+	"strings"
+{{- if .Auth}}
+	"time"
+{{- end}}
 
 	"github.com/joho/godotenv"
 )
 
-// LoadEnv loads variables from a .env file when one is available (a development
-// convenience). A compiled binary deployed without its source tree has no
-// go.mod/.env — that is expected: real environment variables take precedence
-// and are used directly, so this never panics or fails the program.
-func LoadEnv() {
-	if rootDir, err := tools.FindRootDir(); err == nil {
+type Config struct {
+{{- if .HasHTTP}}
+	HTTP HTTP
+{{- end}}
+{{- if $db}}
+	Database Database
+{{- end}}
+{{- if .Broker}}
+	Broker Broker
+{{- end}}
+{{- if .Auth}}
+	Auth Auth
+{{- end}}
+}
+{{- if .HasHTTP}}
+
+type HTTP struct {
+	Port           string
+	AllowedOrigins []string
+{{- if .IsGraphQL}}
+	GraphQLIntrospection bool
+{{- end}}
+{{- if .IsGRPC}}
+	GRPCReflection bool
+{{- end}}
+}
+{{- end}}
+{{- if $db}}
+
+type Database struct {
+	URL string
+{{- if eq $db "cassandra"}}
+	TLS bool
+{{- end}}
+{{- if eq $db "mongodb"}}
+	Name string
+{{- else if eq $db "dynamodb"}}
+	Region          string
+	AccessKeyID     string
+	SecretAccessKey string
+	SessionToken    string
+{{- end}}
+}
+{{- end}}
+{{- if eq .Broker "kafka"}}
+
+type Broker struct {
+	Address string
+	Topic   string
+	GroupID string
+	TLS     bool
+}
+{{- else if eq .Broker "rabbitmq"}}
+
+type Broker struct {
+	Host     string
+	Port     string
+	User     string
+	Password string
+	Exchange string
+	Queue    string
+	TLS      bool
+}
+{{- else if eq .Broker "redis"}}
+
+type Broker struct {
+	Host     string
+	Port     string
+	Password string
+	Stream   string
+	Group    string
+	TLS      bool
+}
+{{- end}}
+{{- if .Auth}}
+
+type Auth struct {
+	Secret       string
+	Issuer       string
+	Audience     string
+	TTL          time.Duration
+	Username     string
+	PasswordHash string
+}
+{{- end}}
+
+func Load() (Config, error) {
+	loadDotEnv()
+
+	var l loader
+	var cfg Config
+{{- if .HasHTTP}}
+	cfg.HTTP = l.http()
+{{- end}}
+{{- if $db}}
+	cfg.Database = l.database()
+{{- end}}
+{{- if .Broker}}
+	cfg.Broker = l.broker()
+{{- end}}
+{{- if .Auth}}
+	cfg.Auth = l.auth()
+{{- end}}
+	if len(l.problems) > 0 {
+		return Config{}, fmt.Errorf("invalid configuration (.env or the environment): %s", strings.Join(l.problems, "; "))
+	}
+	return cfg, nil
+}
+{{- if .HasHTTP}}
+
+func (l *loader) http() HTTP {
+	h := HTTP{Port: l.optional("PORT", "8080")}
+	if port, err := strconv.Atoi(h.Port); err != nil || port < 1 || port > 65535 {
+		l.errorf("PORT %q is not a port number", h.Port)
+	}
+
+	protection := http.NewCrossOriginProtection()
+	for origin := range strings.SplitSeq(os.Getenv("CORS_ALLOWED_ORIGINS"), ",") {
+		if origin = strings.TrimSpace(origin); origin == "" {
+			continue
+		}
+		if err := protection.AddTrustedOrigin(origin); err != nil {
+			l.errorf("CORS_ALLOWED_ORIGINS: %v", err)
+		}
+		h.AllowedOrigins = append(h.AllowedOrigins, origin)
+	}
+{{- if .IsGraphQL}}
+
+	h.GraphQLIntrospection = l.boolean("GRAPHQL_INTROSPECTION")
+{{- end}}
+{{- if .IsGRPC}}
+
+	h.GRPCReflection = l.boolean("GRPC_REFLECTION")
+{{- end}}
+	return h
+}
+{{- end}}
+{{- if eq $db "postgres"}}
+
+func (l *loader) database() Database {
+	d := Database{URL: l.required("POSTGRES_URL")}
+	if u := l.url("POSTGRES_URL", d.URL, "postgres", "postgresql"); u != nil && u.Query().Get("sslmode") == "" {
+		l.errorf("POSTGRES_URL has no sslmode: add ?sslmode=verify-full for a real server, or sslmode=disable for the local compose database")
+	}
+	return d
+}
+{{- else if eq $db "mysql"}}
+
+func (l *loader) database() Database {
+	d := Database{URL: l.required("MYSQL_URL")}
+	if u := l.url("MYSQL_URL", d.URL, "mysql"); u != nil && strings.Trim(u.Path, "/") == "" {
+		l.errorf("MYSQL_URL names no database: end it with /<database>")
+	}
+	return d
+}
+{{- else if eq $db "sqlite"}}
+
+func (l *loader) database() Database {
+	return Database{URL: l.required("SQLITE_DB_URL")}
+}
+{{- else if eq $db "mongodb"}}
+
+func (l *loader) database() Database {
+	d := Database{
+		URL:  l.required("MONGODB_URI"),
+		Name: l.required("MONGODB_NAME"),
+	}
+	l.url("MONGODB_URI", d.URL, "mongodb", "mongodb+srv")
+	return d
+}
+{{- else if eq $db "cassandra"}}
+
+func (l *loader) database() Database {
+	d := Database{URL: l.required("CASSANDRA_URL"), TLS: l.boolean("CASSANDRA_TLS")}
+	l.url("CASSANDRA_URL", d.URL, "cassandra")
+	return d
+}
+{{- else if eq $db "dynamodb"}}
+
+func (l *loader) database() Database {
+	d := Database{
+		URL:             l.optional("DYNAMODB_URL", ""),
+		Region:          l.required("DYNAMODB_REGION"),
+		AccessKeyID:     l.optional("DYNAMODB_ACCESS_KEY_ID", ""),
+		SecretAccessKey: l.optional("DYNAMODB_SECRET_ACCESS_KEY", ""),
+		SessionToken:    l.optional("DYNAMODB_SESSION_TOKEN", ""),
+	}
+	l.url("DYNAMODB_URL", d.URL, "http", "https")
+	if (d.AccessKeyID == "") != (d.SecretAccessKey == "") {
+		l.errorf("set both DYNAMODB_ACCESS_KEY_ID and DYNAMODB_SECRET_ACCESS_KEY, or neither to use the default AWS credential chain")
+	}
+	return d
+}
+{{- end}}
+{{- if eq .Broker "kafka"}}
+
+func (l *loader) broker() Broker {
+	return Broker{
+		Address: l.required("KAFKA_BROKER"),
+		Topic:   l.required("KAFKA_TOPIC"),
+		GroupID: l.required("KAFKA_GROUP_ID"),
+		TLS:     l.boolean("KAFKA_TLS"),
+	}
+}
+{{- else if eq .Broker "rabbitmq"}}
+
+func (l *loader) broker() Broker {
+	return Broker{
+		Host:     l.required("RABBITMQ_HOST"),
+		Port:     l.required("RABBITMQ_PORT"),
+		User:     l.required("RABBITMQ_USER"),
+		Password: l.required("RABBITMQ_PASSWORD"),
+		Exchange: l.required("RABBITMQ_EXCHANGE"),
+		Queue:    l.required("RABBITMQ_QUEUE"),
+		TLS:      l.boolean("RABBITMQ_TLS"),
+	}
+}
+{{- else if eq .Broker "redis"}}
+
+func (l *loader) broker() Broker {
+	return Broker{
+		Host:     l.required("REDIS_HOST"),
+		Port:     l.required("REDIS_PORT"),
+		Password: l.optional("REDIS_PASSWORD", ""),
+		Stream:   l.required("REDIS_STREAM"),
+		Group:    l.required("REDIS_GROUP"),
+		TLS:      l.boolean("REDIS_TLS"),
+	}
+}
+{{- end}}
+{{- if .Auth}}
+
+const minSecretLen = 32
+
+func (l *loader) auth() Auth {
+	a := Auth{
+		Secret:       l.required("JWT_SECRET"),
+		Issuer:       l.required("JWT_ISSUER"),
+		Audience:     l.required("JWT_AUDIENCE"),
+		Username:     l.required("AUTH_USERNAME"),
+		PasswordHash: l.required("AUTH_PASSWORD_HASH"),
+	}
+	if n := len(a.Secret); n > 0 && n < minSecretLen {
+		l.errorf("JWT_SECRET must be at least %d bytes", minSecretLen)
+	}
+	ttl, err := time.ParseDuration(l.optional("JWT_TTL", "15m"))
+	if err != nil || ttl <= 0 {
+		l.errorf("JWT_TTL is not a positive duration such as 15m")
+	}
+	a.TTL = ttl
+	return a
+}
+{{- end}}
+
+type loader struct {
+	problems []string
+}
+
+func (l *loader) errorf(format string, args ...any) {
+	l.problems = append(l.problems, fmt.Sprintf(format, args...))
+}
+{{- if or $db .Broker .Auth}}
+
+func (l *loader) required(key string) string {
+	value := os.Getenv(key)
+	if value == "" {
+		l.errorf("%s is not set", key)
+	}
+	return value
+}
+{{- end}}
+{{- if $optional}}
+
+func (l *loader) optional(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
+{{- end}}
+{{- if $boolean}}
+
+func (l *loader) boolean(key string) bool {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return false
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		l.errorf("%s %q is not true or false", key, raw)
+	}
+	return value
+}
+{{- end}}
+{{- if $checksURL}}
+
+func (l *loader) url(key, value string, schemes ...string) *url.URL {
+	if value == "" {
+		return nil
+	}
+	u, err := url.Parse(value)
+	switch {
+	case err != nil:
+		l.errorf("%s is not a valid URL", key)
+	case !slices.Contains(schemes, u.Scheme):
+		l.errorf("%s must start with %s://", key, strings.Join(schemes, ":// or "))
+	case u.Host == "":
+		l.errorf("%s has no host", key)
+	default:
+		return u
+	}
+	return nil
+}
+{{- end}}
+
+func loadDotEnv() {
+	if rootDir, err := findRootDir(); err == nil {
 		_ = godotenv.Load(filepath.Join(rootDir, ".env"))
 	}
-	// Fall back to a .env in the working directory if present; ignore if absent.
 	_ = godotenv.Load()
+}
+
+func findRootDir() (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(cwd, "go.mod")); err == nil {
+			return cwd, nil
+		}
+		parent := filepath.Dir(cwd)
+		if parent == cwd {
+			return "", fmt.Errorf("root directory not found")
+		}
+		cwd = parent
+	}
 }

@@ -1,0 +1,14 @@
+# golangci-lint configuration for gopamin's own code (schema v2): the linters a
+# generated project runs (internal/templates/common/files/golangci.tmpl), at the
+# version its Makefile pins. The Checks workflow runs it; locally:
+#   go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@<GOLANGCI_LINT_VERSION from makefile.tmpl> run ./...
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - errorlint
+    - misspell
+    - modernize
+    - unconvert
+    - usestdlibvars

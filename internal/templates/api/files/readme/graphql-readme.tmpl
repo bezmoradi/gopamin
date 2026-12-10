@@ -1,10 +1,10 @@
 ## GraphQL API Guide
 
 {{if not .Database -}}
-This project was created **without a database**, so it uses an in-memory repository (`internal/adapters/repositories/memory`) (wired in `cmd/main.go`). Data is **not durable** — it resets on restart. Add a database with `gopamin new … -f graphql -d <database>` for persistence.
+This project was created **without a database**, so it uses an in-memory repository (`internal/adapters/repositories/memory`) (wired in `cmd/{{.Binary}}/main.go`). Data is **not durable** — it resets on restart. Add a database with `gopamin new … -p graphql -d <database>` for persistence.
 
 {{end -}}
-The GraphQL API is a **single `POST /graphql` endpoint** that takes a JSON body — there is no Playground or GraphiQL, and `GET` or form requests are refused. Send each operation as JSON `{"query": "<operation>"}` with `Content-Type: application/json` (the port is `PORT` in `.env`, default `8080`). A document may select at most 10 root fields and 100 fields in total, and introspection is off unless `GRAPHQL_INTROSPECTION=true` in `.env`:
+The GraphQL API is a **single `POST /graphql` endpoint** that takes a JSON body — there is no Playground or GraphiQL, and `GET` or form requests are refused. Send each operation as JSON `{"query": "<operation>"}` with `Content-Type: application/json` (the port is `PORT` in `.env`, default `8080`). A document may expand to at most 100 field selections, nest at most 15 levels and be at most 8 KiB long; the schema is `internal/adapters/handlers/graphql/schema.graphql`. Introspection is off (introspection fields come back empty) unless `GRAPHQL_INTROSPECTION=true` in `.env`:
 
 ```text
 curl --location 'http://localhost:8080/graphql' \
@@ -34,11 +34,11 @@ The server refuses to start when a `JWT_*`/`AUTH_*` value is missing, too short 
 - **Update:** `mutation { update(id: "<USER_ID>", name: "Jane Doe") { id name } }` — returns the updated user
 - **Delete:** `mutation { delete(id: "<USER_ID>") }` — returns `true`
 
-A missing id fails both with the error `user not found`.
+`user`, `update` and `delete` with an id that doesn't exist fail with the error `user not found`, an invalid name or cursor with its validation message, and anything else with a generic `internal server error`; the cause stays in the server log.
 {{if .Broker}}
 ### Events
 
-Each create, update and delete publishes an event to the **{{.Broker}}** {{if eq .Broker "kafka"}}topic{{else if eq .Broker "rabbitmq"}}queue{{else}}channel{{end}} `{{.Slug}}-users`, and a consumer loop runs alongside the server logging each event's type and id. See the "Broker workflow" section of `AGENTS.md` for the event format and delivery guarantees.
+Each create, update and delete publishes an event to the **{{.Broker}}** {{if eq .Broker "kafka"}}topic{{else if eq .Broker "rabbitmq"}}exchange{{else}}stream{{end}} `{{.Slug}}-users`, and a consumer loop runs alongside the server logging each event's type and id. See the "Events" section of `AGENTS.md` for the event format and delivery guarantees.
 
 **{{.Broker}} runs in a container**: start it with `make docker-up` before `make run`, or the app cannot reach the broker. `make docker-down` stops it (`make docker-down-rm-vol` also drops the volume).
 {{end}}{{if .Observability}}

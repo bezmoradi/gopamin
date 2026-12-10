@@ -1,0 +1,63 @@
+## gRPC API Guide
+
+{{if not .Database -}}
+This project was created **without a database**, so it uses an in-memory repository (`internal/adapters/repositories/memory`) (wired in `cmd/{{.Binary}}/main.go`). Data is **not durable** — it resets on restart. Add a database with `gopamin new … -p grpc -d <database>` for persistence.
+
+{{end -}}
+The API is the gRPC service `user.v1.UserService`, defined in `proto/user/v1/user.proto` and served by [ConnectRPC](https://connectrpc.com) on Go's `net/http` server, on the same port as `/healthz` and `/readyz` (`PORT` in `.env`, default `8080`). One handler speaks three protocols: **gRPC** (HTTP/2 without TLS, h2c), **gRPC-Web**, and **Connect**, which is plain HTTP with JSON, so curl works too:
+
+```text
+curl --location 'http://localhost:8080/user.v1.UserService/ListUsers' \
+--header 'Content-Type: application/json'{{if .Auth}} \
+--header 'Authorization: Bearer <JWT>'{{end}} \
+--data '{"page_size": 20}'
+```
+
+With [grpcurl](https://github.com/fullstorydev/grpcurl), pass the schema, since server reflection is off unless `GRPC_REFLECTION=true` in `.env` (it lists every service and message type, so keep it off outside local development):
+
+```text
+grpcurl -plaintext -import-path proto -proto user/v1/user.proto{{if .Auth}} \
+-H 'Authorization: Bearer <JWT>'{{end}} \
+-d '{"name": "John Doe"}' localhost:8080 user.v1.UserService/CreateUser
+```
+
+The generated Go code lives in `internal/adapters/proto/user/v1` (`user.pb.go`, `user.connect.go`). Edit the `.proto`, then run `make generate`, which lints it and writes that code again with pinned `buf`, `protoc-gen-go` and `protoc-gen-connect-go`; never edit the generated files by hand. The handler, `internal/adapters/handlers/grpc/users.go`, implements the generated `UserServiceHandler` interface.
+{{if .Auth}}
+### Authentication
+
+Every `UserService` call requires a JWT **bearer token** — without a valid one the call fails with `UNAUTHENTICATED`. Get a token from `POST /login` (plain JSON, not gRPC), then send it as `Authorization: Bearer <JWT>` metadata (as shown above). The gRPC health service and reflection need no token. The username is `AUTH_USERNAME` in `.env`; the password was printed once when the project was generated, and `.env` keeps only its hash (`AUTH_PASSWORD_HASH`). To set a new password, run `make hash-password` and put its output in `.env`.
+
+```text
+curl --location 'http://localhost:8080/login' --header 'Content-Type: application/json' \
+--data '{"username": "admin", "password": "<PASSWORD>"}'
+# -> {"token":"<JWT>"}
+```
+
+The server refuses to start when a `JWT_*`/`AUTH_*` value is missing, too short or a demo value. `/login` allows 5 attempts per username and 20 per client address per minute, then answers `429` with `Retry-After`.
+{{end}}
+### Methods
+
+- **ListUsers** — `{"page_size": 20, "page_token": ""}` returns `{"users": [...], "nextPageToken": "..."}`; `page_size` defaults to `20` and is capped at `100`; pass `nextPageToken` back as `page_token` for the next page
+- **GetUser** — `{"id": "<USER_ID>"}` returns `{"user": {"id": "...", "name": "..."}}`
+- **CreateUser** — `{"name": "John Doe"}` returns the new user's `{"id": "..."}`
+- **UpdateUser** — `{"id": "<USER_ID>", "name": "Jane Doe"}` returns the updated user, `{"user": {"id": "...", "name": "Jane Doe"}}`
+- **DeleteUser** — `{"id": "<USER_ID>"}` returns `{}`
+
+The JSON follows protobuf's JSON mapping: responses name fields in lowerCamelCase (`nextPageToken`) and leave out empty ones, so an empty list comes back as `{}`, and requests accept either form (`page_size` or `pageSize`). In the `.proto` and in Go the field is `next_page_token` (`NextPageToken`).
+
+A missing id fails with `NOT_FOUND`, an invalid name, page token or a negative `page_size` with `INVALID_ARGUMENT`, and anything else with `INTERNAL`, whose message never carries the underlying error. Requests are limited to 1 MiB and each call to 10 seconds.
+
+### Health
+
+`/healthz` and `/readyz` answer plain HTTP probes; the standard gRPC health service, `grpc.health.v1.Health`, answers gRPC probes (Kubernetes `grpc:` probes, `grpc-health-probe`, `grpcurl … grpc.health.v1.Health/Check`) with `SERVING` when the same readiness checks pass and `NOT_SERVING` otherwise.
+{{if .Broker}}
+### Events
+
+Each create, update and delete publishes an event to the **{{.Broker}}** {{if eq .Broker "kafka"}}topic{{else if eq .Broker "rabbitmq"}}exchange{{else}}stream{{end}} `{{.Slug}}-users`, and a consumer loop runs alongside the server logging each event's type and id. See the "Events" section of `AGENTS.md` for the event format and delivery guarantees.
+
+**{{.Broker}} runs in a container**: start it with `make docker-up` before `make run`, or the app cannot reach the broker. `make docker-down` stops it (`make docker-down-rm-vol` also drops the volume).
+{{end}}{{if .Observability}}
+### Observability
+
+`make docker-up` also starts an **OpenTelemetry Collector** (config: `configs/otel-collector.yaml`); the app exports traces and metrics over OTLP — see the `OTEL_*` keys in `.env`. Each RPC gets a span and a `rpc.server.call.duration` measurement from `otelconnect`, which by default starts a new trace rather than trusting the caller's trace context.
+{{end}}

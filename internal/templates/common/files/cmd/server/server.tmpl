@@ -1,15 +1,17 @@
+{{- $routes := and .Observability (or .IsREST (eq .ProjectType "web-app")) -}}
+{{- $otelhttp := and .Observability (or (not .IsGRPC) .Auth) -}}
 package server
 
 import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-{{- if and .Observability (ne .Platform "graphql")}}
+{{- if $routes}}
 	"strings"
 {{- end}}
 	"time"
 
+	"{{.Name}}/configs"
 {{- if .OpenAPI}}
 	"{{.Name}}/internal/adapters/api"
 {{- end}}
@@ -18,31 +20,36 @@ import (
 {{- end}}
 	"{{.Name}}/internal/adapters/handlers/health"
 	"{{.Name}}/internal/adapters/handlers/middleware"
-	"{{.Name}}/internal/core/shared"
 {{- if .Observability}}
 	"{{.Name}}/internal/adapters/observability"
-
+{{- end}}
+{{- if .IsGRPC}}
+	userv1 "{{.Name}}/internal/adapters/proto/user/v1"
+{{- end}}
+	"{{.Name}}/internal/core/shared"
+{{- if or .IsGRPC .Observability}}
+{{if .IsGRPC}}
+	"connectrpc.com/connect/v2"
+	"connectrpc.com/connect/v2/connecthttp"
+	"connectrpc.com/grpchealth/v2"
+	"connectrpc.com/grpcreflect/v2"
+{{- if .Observability}}
+	"connectrpc.com/otelconnect"
+{{- end}}
+{{- end}}
+{{- if $otelhttp}}
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+{{- end}}
 {{- end}}
 )
 
-// Serve mounts the application handler behind the shared middleware chain, next
-// to the health probes, and runs the server until ctx ends, then drains it. checks
-// are the dependencies /readyz probes. It returns an error if the server can't
-// start or stops unexpectedly.
-func Serve(ctx context.Context, app http.Handler, logger shared.Logger, checks ...health.Check) error {
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
-	}
+func Serve(ctx context.Context, cfg configs.Config, app {{if .IsGRPC}}userv1.UserServiceHandler{{else}}http.Handler{{end}}, logger shared.Logger, checks ...health.Check) error {
+	port := cfg.HTTP.Port
 
 {{- if .Observability}}
-	// Initialize OpenTelemetry (OTLP export from the OTEL_* env). The deferred
-	// shutdown is registered first so it runs LAST — after the server drains below —
-	// flushing buffered spans/metrics. Fail-open: a setup error is logged, not fatal.
 	otelShutdown, err := observability.Setup(context.Background(), logger)
 	if err != nil {
-		logger.Error("otel setup failed; continuing without telemetry", "error", err)
+		logger.Error(ctx, "otel setup failed; continuing without telemetry", "error", err)
 	}
 	defer func() {
 		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -52,38 +59,30 @@ func Serve(ctx context.Context, app http.Handler, logger shared.Logger, checks .
 {{- end}}
 
 {{- if .Auth}}
-	// Auth config, read here like PORT (no config threaded through main). The
-	// JWT_*/AUTH_* values live in .env; LoadConfig refuses missing, short or demo
-	// values, so a deployment without its secrets stops here instead of serving
-	// with authentication disabled.
-	authConfig, err := auth.LoadConfig()
+	authConfig, err := auth.NewConfig(cfg.Auth)
 	if err != nil {
 		return fmt.Errorf("auth config: %w", err)
 	}
 {{- end}}
 
-	// Browsers may call the app cross-origin only from CORS_ALLOWED_ORIGINS; the
-	// same list is trusted by the cross-origin (CSRF) protection.
-	allowedOrigins := middleware.AllowedOrigins()
+	allowedOrigins := cfg.HTTP.AllowedOrigins
 	crossOrigin, err := middleware.CrossOrigin(allowedOrigins)
 	if err != nil {
 		return err
 	}
 
-	// Mount liveness/readiness at the transport layer so they work regardless of
-	// the HTTP framework, then delegate the application routes to it.
+{{- if $otelhttp}}
+	serverName := "{{.Binary}}:" + port
+{{- end}}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", health.Live)
 	mux.HandleFunc("/readyz", health.Ready(logger, checks...))
 {{- if .OpenAPI}}
-	// API docs: the raw spec plus embedded Swagger UI, both self-contained.
 	mux.HandleFunc("/openapi.yaml", api.SpecHandler())
 	mux.Handle("/swagger/", api.SwaggerUIHandler())
 {{- end}}
 {{- if .Auth}}
-	// /login is public and browser-facing, so it rides its own chain rather than
-	// the bare mux — the application routes are then protected by the auth
-	// middleware below.
 	mux.Handle("/login", {{if .Observability}}otelhttp.NewHandler({{end}}middleware.Chain(
 		auth.LoginHandler(authConfig, logger),
 		middleware.Recover(logger),
@@ -92,9 +91,48 @@ func Serve(ctx context.Context, app http.Handler, logger shared.Logger, checks .
 		crossOrigin,
 		middleware.MaxBytes(middleware.MaxBodyBytes),
 		middleware.RequireJSON,
-	){{if .Observability}}, "login"){{end}})
+	){{if .Observability}}, "login", otelhttp.WithServerName(serverName), otelhttp.WithPublicEndpointFn(publicEndpoint)){{end}})
 {{- end}}
-	mux.Handle("{{if eq .Platform "graphql"}}/graphql{{else}}/{{end}}", {{if .Observability}}otelhttp.NewHandler({{end}}middleware.Chain(
+{{- if .IsGRPC}}
+	var interceptors []connect.ServerInterceptor
+{{- if .Observability}}
+	otelInterceptor, err := otelconnect.NewServerInterceptor()
+	if err != nil {
+		return fmt.Errorf("otel interceptor: %w", err)
+	}
+	interceptors = append(interceptors, otelInterceptor)
+{{- end}}
+{{- if .Auth}}
+	interceptors = append(interceptors, auth.Interceptor(authConfig))
+{{- end}}
+	rpc := connect.NewServer(interceptors...)
+	userv1.RegisterUserServiceHandler(rpc, app)
+	rpcMux := http.NewServeMux()
+	connecthttp.Mount(rpcMux, rpc)
+	mux.Handle("/"+userv1.UserServiceName+"/", middleware.Chain(
+		rpcMux,
+		middleware.Recover(logger),
+		middleware.RequestLogger(logger),
+		middleware.CORS(allowedOrigins),
+		crossOrigin,
+		middleware.MaxBytes(middleware.MaxBodyBytes),
+		middleware.Timeout(10*time.Second),
+	))
+
+	probes := connect.NewServer()
+	grpchealth.Register(probes, health.NewGRPCChecker(logger, userv1.UserServiceName, checks...))
+	if cfg.HTTP.GRPCReflection {
+		grpcreflect.Register(probes, grpcreflect.WithNamer(grpcreflect.NamerFunc(func() []string {
+			return []string{userv1.UserServiceName, grpchealth.HealthV1ServiceName}
+		})))
+	}
+	connecthttp.Mount(mux, probes)
+
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+{{- else}}
+	mux.Handle("{{if .IsGraphQL}}/graphql{{else}}/{{end}}", {{if .Observability}}{{if $routes}}withRoute({{end}}otelhttp.NewHandler({{end}}middleware.Chain(
 		app,
 		middleware.Recover(logger),
 		middleware.RequestLogger(logger),
@@ -108,7 +146,8 @@ func Serve(ctx context.Context, app http.Handler, logger shared.Logger, checks .
 		middleware.RequireJSON,
 {{- end}}
 		middleware.Timeout(10*time.Second),
-	){{if .Observability}}, "http.server"{{if ne .Platform "graphql"}}, otelhttp.WithSpanNameFormatter(spanName){{end}}){{end}})
+	){{if .Observability}}, "http.server", otelhttp.WithServerName(serverName), otelhttp.WithPublicEndpointFn(publicEndpoint){{if $routes}}, otelhttp.WithSpanNameFormatter(spanName))){{else}}){{end}}{{end}})
+{{- end}}
 
 	server := &http.Server{
 		Addr:         fmt.Sprintf(":%v", port),
@@ -116,17 +155,20 @@ func Serve(ctx context.Context, app http.Handler, logger shared.Logger, checks .
 		IdleTimeout:  time.Minute,
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second,
+{{- if .IsGRPC}}
+		Protocols:    protocols,
+{{- end}}
 	}
 
-{{- if eq .Platform "graphql"}}
-	logger.Info(fmt.Sprintf("The GraphQL server is accessible at http://localhost:%s/graphql", port))
+{{- if .IsGRPC}}
+	logger.Info(ctx, fmt.Sprintf("The gRPC service %s is accessible at localhost:%s (gRPC, gRPC-Web and Connect)", userv1.UserServiceName, port))
+{{- else if .IsGraphQL}}
+	logger.Info(ctx, fmt.Sprintf("The GraphQL server is accessible at http://localhost:%s/graphql", port))
 {{- else if eq .ProjectType "web-app"}}
-	logger.Info(fmt.Sprintf("The web server is accessible at http://localhost:%s/users", port))
+	logger.Info(ctx, fmt.Sprintf("The web server is accessible at http://localhost:%s/users", port))
 {{- else}}
-	logger.Info(fmt.Sprintf("The API is accessible at http://localhost:%s/api/v1/users", port))
+	logger.Info(ctx, fmt.Sprintf("The API is accessible at http://localhost:%s/api/v1/users", port))
 {{- end}}
-	// ListenAndServe only returns before Shutdown on a failure, such as the port
-	// being taken.
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.ListenAndServe() }()
 
@@ -143,16 +185,21 @@ func Serve(ctx context.Context, app http.Handler, logger shared.Logger, checks .
 	}
 	return nil
 }
-{{- if and .Observability (ne .Platform "graphql")}}
+{{- if $otelhttp}}
 
-// spanName names each span after its route template. otelhttp otherwise derives
-// the name from the mux pattern this handler is mounted on — "/" — so every
-// request collapses into one "GET /" span and per-endpoint latency is unreadable.
-//
-// The route template is used rather than the raw path on purpose: span name is a
-// low-cardinality dimension, so a distinct name per user id (or per scanner URL)
-// would be a worse problem than the one being fixed. Everything unrouted folds
-// into "/". Keep this in step with the routes registered in the handlers package.
+func publicEndpoint(*http.Request) bool {
+	return true
+}
+{{- end}}
+{{- if $routes}}
+
+func withRoute(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Pattern = routeTemplate(r.URL.Path)
+		next.ServeHTTP(w, r)
+	})
+}
+
 func spanName(_ string, r *http.Request) string {
 	return r.Method + " " + routeTemplate(r.URL.Path)
 }
@@ -163,6 +210,12 @@ func routeTemplate(path string) string {
 	switch {
 	case path == users || path == users+"/":
 		return users
+{{- if eq .ProjectType "web-app"}}
+	case strings.HasPrefix(path, users+"/") && strings.HasSuffix(path, "/rename"):
+		return users + "/{id}/rename"
+	case strings.HasPrefix(path, users+"/") && strings.HasSuffix(path, "/delete"):
+		return users + "/{id}/delete"
+{{- end}}
 	case strings.HasPrefix(path, users+"/"):
 		return users + "/{id}"
 {{- if eq .ProjectType "web-app"}}

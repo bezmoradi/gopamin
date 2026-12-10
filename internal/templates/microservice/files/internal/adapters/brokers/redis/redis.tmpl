@@ -1,9 +1,3 @@
-// Package redis publishes to and subscribes to one Redis pub/sub channel.
-//
-// Pub/sub is at-most-once: Redis delivers a message only to the subscribers
-// connected at that moment and keeps nothing, so a message published while this
-// process is down or reconnecting is lost, and every replica receives every
-// message. Use Kafka or RabbitMQ when a message must not be lost.
 package redis
 
 import (
@@ -11,117 +5,215 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
+	"strconv"
+	"strings"
 	"time"
+
+	"{{.Name}}/configs"
 
 	"github.com/redis/go-redis/v9"
 )
 
 const (
-	// connectTimeout bounds the dial and the subscription, so an unreachable
-	// server stops the app within seconds.
 	connectTimeout = 5 * time.Second
-	// publishTimeout bounds one publish.
 	publishTimeout = 2 * time.Second
-	// handlerTimeout bounds one attempt at processing a message.
 	handlerTimeout = 30 * time.Second
-	// minBackoff and maxBackoff bound the wait between attempts at a message
-	// whose handler failed.
-	minBackoff = 500 * time.Millisecond
-	maxBackoff = 30 * time.Second
+	minBackoff     = 500 * time.Millisecond
+	maxBackoff     = 30 * time.Second
+	readBlock      = 5 * time.Second
+	claimIdle      = 2 * time.Minute
+	maxStreamLen   = 100000
+	bodyField      = "body"
 )
 
-// Broker publishes to and subscribes to the channel REDIS_CHANNEL.
+var errNoBody = errors.New("stream entry has no body field")
+
 type Broker struct {
-	client  *redis.Client
-	sub     *redis.PubSub
-	channel string
+	client     *redis.Client
+	stream     string
+	deadStream string
+	group      string
+	consumer   string
 }
 
-// New connects with the REDIS_* environment (REDIS_TLS=true for TLS) and
-// subscribes before returning, because pub/sub drops a message published while
-// nobody is subscribed: the sample message main publishes would be lost.
-func New() (*Broker, error) {
-	channel := os.Getenv("REDIS_CHANNEL")
-	if channel == "" {
-		return nil, errors.New("REDIS_CHANNEL is not set")
-	}
-
-	host := os.Getenv("REDIS_HOST")
+func New(cfg configs.Broker) (*Broker, error) {
 	options := &redis.Options{
-		Addr:        net.JoinHostPort(host, os.Getenv("REDIS_PORT")),
-		Password:    os.Getenv("REDIS_PASSWORD"),
+		Addr:        net.JoinHostPort(cfg.Host, cfg.Port),
+		Password:    cfg.Password,
 		DialTimeout: connectTimeout,
 	}
-	if os.Getenv("REDIS_TLS") == "true" {
-		options.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+	if cfg.TLS {
+		options.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: cfg.Host}
 	}
 	client := redis.NewClient(options)
 
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
-	sub := client.Subscribe(ctx, channel)
-	if _, err := sub.Receive(ctx); err != nil {
-		_ = sub.Close()
+	err := client.XGroupCreateMkStream(ctx, cfg.Stream, cfg.Group, "0").Err()
+	if err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
 		_ = client.Close()
 		return nil, fmt.Errorf("cannot reach Redis: %w", err)
 	}
 
-	return &Broker{client: client, sub: sub, channel: channel}, nil
+	host, _ := os.Hostname()
+	return &Broker{
+		client:     client,
+		stream:     cfg.Stream,
+		deadStream: cfg.Stream + "-dlq",
+		group:      cfg.Group,
+		consumer:   host + "-" + strconv.Itoa(os.Getpid()),
+	}, nil
 }
 
-// Produce publishes body to the channel's current subscribers.
+func (b *Broker) Ping(ctx context.Context) error {
+	return b.client.Ping(ctx).Err()
+}
+
 func (b *Broker) Produce(ctx context.Context, body []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
-	return b.client.Publish(ctx, b.channel, body).Err()
+	return b.client.XAdd(ctx, &redis.XAddArgs{
+		Stream: b.stream,
+		MaxLen: maxStreamLen,
+		Approx: true,
+		Values: map[string]any{bodyField: body},
+	}).Err()
 }
 
-// Consume hands each message to handler, retrying a failing handler with
-// backoff. Messages that arrive meanwhile wait in the client's buffer, which
-// drops them once full. Consume returns nil when ctx ends.
 func (b *Broker) Consume(ctx context.Context, handler func(context.Context, []byte) error) error {
-	messages := b.sub.Channel()
 	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case message, ok := <-messages:
-			if !ok {
+		messages, err := b.next(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
 				return nil
 			}
-			if !process(ctx, []byte(message.Payload), handler) {
-				return nil
+			return err
+		}
+		for _, message := range messages {
+			if err := b.handle(ctx, message, handler); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return err
 			}
 		}
 	}
 }
 
-// process runs handler until it succeeds, waiting longer after each failure.
-// Each attempt gets its own timeout and isn't cancelled by ctx, so shutdown
-// never interrupts a write halfway; it only stops further attempts. process
-// reports false if ctx ended before handler succeeded.
-func process(ctx context.Context, body []byte, handler func(context.Context, []byte) error) bool {
+func (b *Broker) next(ctx context.Context) ([]redis.XMessage, error) {
+	claimed, _, err := b.client.XAutoClaim(ctx, &redis.XAutoClaimArgs{
+		Stream:   b.stream,
+		Group:    b.group,
+		Consumer: b.consumer,
+		MinIdle:  claimIdle,
+		Start:    "0-0",
+		Count:    1,
+	}).Result()
+	if err != nil {
+		return nil, err
+	}
+	if len(claimed) > 0 {
+		return claimed, nil
+	}
+
+	streams, err := b.client.XReadGroup(ctx, &redis.XReadGroupArgs{
+		Group:    b.group,
+		Consumer: b.consumer,
+		Streams:  []string{b.stream, ">"},
+		Count:    1,
+		Block:    readBlock,
+	}).Result()
+	if errors.Is(err, redis.Nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var messages []redis.XMessage
+	for _, stream := range streams {
+		messages = append(messages, stream.Messages...)
+	}
+	return messages, nil
+}
+
+func (b *Broker) handle(ctx context.Context, message redis.XMessage, handler func(context.Context, []byte) error) error {
+	body, ok := message.Values[bodyField].(string)
+	result, cause := deadLettered, errNoBody
+	if ok {
+		result, cause = b.process(ctx, message.ID, []byte(body), handler)
+	}
+	switch result {
+	case stopped:
+		return ctx.Err()
+	case deadLettered:
+		if err := b.deadLetter(ctx, message, cause); err != nil {
+			return err
+		}
+	}
+
+	ackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectTimeout)
+	defer cancel()
+	if err := b.client.XAck(ackCtx, b.stream, b.group, message.ID).Err(); err != nil {
+		return fmt.Errorf("ack: %w", err)
+	}
+	return nil
+}
+
+func (b *Broker) deadLetter(ctx context.Context, message redis.XMessage, cause error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
+	defer cancel()
+	values := map[string]any{"error": cause.Error(), "source-id": message.ID}
+	maps.Copy(values, message.Values)
+	if err := b.client.XAdd(ctx, &redis.XAddArgs{Stream: b.deadStream, Values: values}).Err(); err != nil {
+		return fmt.Errorf("dead-letter the message: %w", err)
+	}
+	return nil
+}
+
+type outcome int
+
+const (
+	handled outcome = iota
+	deadLettered
+	stopped
+)
+
+func (b *Broker) process(ctx context.Context, id string, body []byte, handler func(context.Context, []byte) error) (outcome, error) {
 	backoff := minBackoff
 	for {
 		attemptCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handlerTimeout)
 		err := handler(attemptCtx, body)
 		cancel()
 		if err == nil {
-			return true
+			return handled, nil
+		}
+		if permanent(err) {
+			return deadLettered, err
 		}
 
 		select {
 		case <-ctx.Done():
-			return false
+			return stopped, nil
 		case <-time.After(backoff):
 		}
 		backoff = min(2*backoff, maxBackoff)
+		b.client.XClaimJustID(ctx, &redis.XClaimArgs{
+			Stream:   b.stream,
+			Group:    b.group,
+			Consumer: b.consumer,
+			Messages: []string{id},
+		})
 	}
 }
 
-// Close unsubscribes and closes the connection pool.
+func permanent(err error) bool {
+	var marked interface{ Permanent() bool }
+	return errors.As(err, &marked) && marked.Permanent()
+}
+
 func (b *Broker) Close() error {
-	return errors.Join(b.sub.Close(), b.client.Close())
+	return b.client.Close()
 }

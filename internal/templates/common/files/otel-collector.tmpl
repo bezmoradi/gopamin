@@ -1,5 +1,6 @@
 # Minimal OpenTelemetry Collector config for local development. It receives OTLP
-# from the app and prints a summary to its own logs (the `debug` exporter). Point
+# from the app and prints every span and metric to its own logs (the `debug`
+# exporter at `detailed`; set `basic` for a one-line summary per batch). Point
 # it at a real backend by adding an exporter (e.g. otlp/otlphttp to Jaeger, Tempo,
 # Prometheus, or a vendor) and listing it under the pipelines below.
 receivers:

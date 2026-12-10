@@ -235,8 +235,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: The body isn't one JSON object with a non-empty username and password (unknown fields refused).
         '401':
           description: Invalid credentials.
+        '413':
+          description: The body is larger than the server accepts.
+        '429':
+          description: Too many attempts for this username or client address; retry after `Retry-After` seconds.
 {{- end}}
   /healthz:
     get:

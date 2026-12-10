@@ -22,7 +22,6 @@ The CLI tool for scaffolding Go projects`,
 }
 
 func init() {
-	// Keep cobra's working `completion` command, just out of the help listing.
 	rootCmd.CompletionOptions.HiddenDefaultCmd = true
 }
 

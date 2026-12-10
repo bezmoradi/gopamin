@@ -1,11 +1,11 @@
 scenarios:
   - id: gen-001
-    name: a hello-world project holds exactly its entry point and test, its logger, configs, tools, lint and agent files, with no Dockerfile, compose file or CI file, and is gofmt-clean and vets offline
+    name: a hello-world project holds exactly a plain main.go, its lint and agent files and a go.mod with no requirements, with no .env, configs, logger port, Dockerfile, compose file or CI file, and is gofmt-clean and vets offline
     steps:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "hw-${run.id}", "-t", "hello-world", "-l", "log"] }
+        with: { command: new, args: ["-n", "hw-${run.id}", "-t", "hello-world"] }
         expect:
           equal:
             $.exit_code: 0
@@ -24,7 +24,6 @@ scenarios:
             $.stdout_json.git: true
           keys:
             $.stdout_json.files:
-              - ".env"
               - ".gitignore"
               - ".go-arch-lint.yml"
               - ".golangci.yml"
@@ -32,16 +31,8 @@ scenarios:
               - "LICENSE"
               - "Makefile"
               - "README.md"
-              - "cmd/main.go"
-              - "cmd/main_test.go"
-              - "configs/configs.go"
-              - "configs/configs_test.go"
+              - "cmd/hw-${run.id}/main.go"
               - "go.mod"
-              - "go.sum"
-              - "internal/adapters/loggers/log/logger.go"
-              - "internal/core/shared/logger.interface.go"
-              - "tools/tools.go"
-              - "tools/tools_test.go"
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["hw-${run.id}"] }
@@ -49,8 +40,8 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "hw-${run.id}"
-            $.stdout_json.go: "1.27.3"
-            $.stdout_json.direct: { "github.com/joho/godotenv": "v1.5.1" }
+            $.stdout_json.go: "1.27.5"
+            $.stdout_json.direct: {}
             $.stdout_json.indirect: {}
       - id: arch-lint
         do: cli.run
@@ -64,33 +55,18 @@ scenarios:
               allow: { "depOnAnyVendor": false, "deepScan": false }
               excludeFiles: ["^.*_test\\.go$"]
               components:
-                shared: { "in": "internal/core/shared" }
-                loggers: { "in": "internal/adapters/loggers/*" }
-                configs: { "in": "configs" }
-                tools: { "in": "tools" }
-                cmd: { "in": "cmd" }
+                cmd: { "in": "cmd/hw-${run.id}" }
               deps:
-                loggers: { "mayDependOn": ["shared"], "anyVendorDeps": true }
-                configs: { "mayDependOn": ["tools"], "anyVendorDeps": true }
-                cmd: { "mayDependOn": ["shared", "loggers", "configs", "tools"], "anyVendorDeps": true }
-      - id: env
-        do: cli.run
-        with: { command: generate-env, args: ["hw-${run.id}"] }
-        expect:
-          equal:
-            $.exit_code: 0
-            $.stdout_json.PROJECT_NAME: "hw-${run.id}"
-          keys:
-            $.stdout_json: ["PROJECT_NAME"]
+                cmd: { "anyVendorDeps": true }
       - id: makefile
         do: cli.run
         with: { command: generate-make, args: ["hw-${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_json.targets: ["run", "test", "test-cover", "fix", "fix-check", "lint", "arch", "arch-check"]
-            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.14.0"
-            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.15.0"
+            $.stdout_json.targets: ["run", "lint", "arch-check", "check"]
+            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.15.0"
+            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.19.3"
       - id: gofmt
         do: cli.run
         with: { command: generate-gofmt, args: ["hw-${run.id}"] }
@@ -98,7 +74,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 8, "unformatted": [] }
+            $.stdout_json: { "go_files": 1, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s
@@ -121,7 +97,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "api-${run.id}", "-t", "api", "-f", "http", "-l", "logrus"] }
+        with: { command: new, args: ["-n", "api-${run.id}", "-t", "api"] }
         expect:
           equal:
             $.exit_code: 0
@@ -142,6 +118,7 @@ scenarios:
             $.stdout_json.files:
               - ".dockerignore"
               - ".env"
+              - ".env.example"
               - ".gitignore"
               - ".go-arch-lint.yml"
               - ".golangci.yml"
@@ -150,30 +127,25 @@ scenarios:
               - "LICENSE"
               - "Makefile"
               - "README.md"
-              - "cmd/main.go"
-              - "cmd/server/server.go"
+              - "cmd/api-${run.id}/main.go"
+              - "cmd/api-${run.id}/server/server.go"
               - "configs/configs.go"
-              - "configs/configs_test.go"
               - "go.mod"
               - "go.sum"
               - "internal/adapters/api/errors.go"
               - "internal/adapters/api/response.go"
               - "internal/adapters/api/user.go"
               - "internal/adapters/handlers/health/health.go"
-              - "internal/adapters/handlers/http/routes.go"
-              - "internal/adapters/handlers/http/users.go"
+              - "internal/adapters/handlers/rest/routes.go"
+              - "internal/adapters/handlers/rest/users.go"
               - "internal/adapters/handlers/middleware/middleware.go"
-              - "internal/adapters/loggers/logrus/logger.go"
+              - "internal/adapters/loggers/slog/logger.go"
               - "internal/adapters/repositories/memory/repository.go"
               - "internal/core/shared/logger.interface.go"
               - "internal/core/user/domain/user.go"
-              - "internal/core/user/domain/user_test.go"
               - "internal/core/user/ports/user-repository.interface.go"
               - "internal/core/user/ports/user-service.interface.go"
               - "internal/core/user/services/user.service.go"
-              - "internal/core/user/services/user.service_test.go"
-              - "tools/tools.go"
-              - "tools/tools_test.go"
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["api-${run.id}"] }
@@ -181,12 +153,10 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "api-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
-              github.com/sirupsen/logrus: "v1.10.2"
-            "$.stdout_json.indirect['golang.org/x/sys']": "v0.49.0"
       - id: arch-lint
         do: cli.run
         with: { command: generate-yaml, args: ["api-${run.id}", ".go-arch-lint.yml"] }
@@ -201,27 +171,25 @@ scenarios:
               repositories: { "in": "internal/adapters/repositories/*" }
               loggers: { "in": "internal/adapters/loggers/*" }
               handlers: { "in": "internal/adapters/handlers/*" }
-              cmd-server: { "in": "cmd/server" }
+              cmd-server: { "in": "cmd/api-${run.id}/server" }
               api-response: { "in": "internal/adapters/api" }
               configs: { "in": "configs" }
-              tools: { "in": "tools" }
-              cmd: { "in": "cmd" }
+              cmd: { "in": "cmd/api-${run.id}" }
             $.stdout_json.deps:
               user-ports: { "mayDependOn": ["user-domain"] }
               user-services: { "mayDependOn": ["user-domain", "user-ports"] }
-              repositories: { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
-              loggers: { "mayDependOn": ["shared"], "anyVendorDeps": true }
+              repositories: { "mayDependOn": ["user-domain", "shared", "configs"], "anyVendorDeps": true }
+              loggers: { "mayDependOn": ["shared"] }
               handlers:
-                mayDependOn: ["user-domain", "user-ports", "shared", "api-response"]
+                mayDependOn: ["user-domain", "user-ports", "shared", "configs", "api-response"]
                 anyVendorDeps: true
               api-response: { "mayDependOn": ["user-domain"], "anyVendorDeps": true }
-              configs: { "mayDependOn": ["tools"], "anyVendorDeps": true }
+              configs: { "anyVendorDeps": true }
               cmd:
                 mayDependOn:
                   - "shared"
                   - "loggers"
                   - "configs"
-                  - "tools"
                   - "user-domain"
                   - "user-ports"
                   - "user-services"
@@ -239,7 +207,6 @@ scenarios:
                   - "repositories"
                   - "loggers"
                   - "configs"
-                  - "tools"
                   - "handlers"
                   - "api-response"
                 anyVendorDeps: true
@@ -260,9 +227,9 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_json.targets: ["run", "test", "test-cover", "fix", "fix-check", "lint", "arch", "arch-check"]
-            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.14.0"
-            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.15.0"
+            $.stdout_json.targets: ["run", "lint", "arch-check", "check"]
+            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.15.0"
+            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.19.3"
       - id: dockerfile
         do: cli.run
         with: { command: generate-dockerfile, args: ["api-${run.id}"] }
@@ -271,18 +238,18 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.syntax: "docker/dockerfile:1"
             $.stdout_json.instructions:
-              - "FROM golang:1.27.3-bookworm AS build"
+              - "FROM golang:1.27.5-trixie AS build"
               - "WORKDIR /src"
               - "COPY go.mod go.sum ./"
               - "RUN go mod download"
               - "COPY . ."
-              - "RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd"
-              - "FROM gcr.io/distroless/static-debian12:nonroot"
+              - "RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd/api-${run.id}"
+              - "FROM gcr.io/distroless/static-debian13:nonroot"
               - "WORKDIR /home/nonroot"
-              - "COPY --from=build /out/app /home/nonroot/app"
+              - "COPY --from=build /out/app /app"
               - "ENV PORT=8080"
               - "EXPOSE 8080"
-              - "ENTRYPOINT [\"/home/nonroot/app\"]"
+              - "ENTRYPOINT [\"/app\"]"
       - id: gofmt
         do: cli.run
         with: { command: generate-gofmt, args: ["api-${run.id}"] }
@@ -290,7 +257,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 22, "unformatted": [] }
+            $.stdout_json: { "go_files": 17, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s
@@ -313,7 +280,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "web-${run.id}", "-t", "web-app", "-f", "http", "-l", "zap"] }
+        with: { command: new, args: ["-n", "web-${run.id}", "-t", "web-app"] }
         expect:
           equal:
             $.exit_code: 0
@@ -334,6 +301,7 @@ scenarios:
             $.stdout_json.files:
               - ".dockerignore"
               - ".env"
+              - ".env.example"
               - ".gitignore"
               - ".go-arch-lint.yml"
               - ".golangci.yml"
@@ -342,32 +310,27 @@ scenarios:
               - "LICENSE"
               - "Makefile"
               - "README.md"
-              - "cmd/main.go"
-              - "cmd/server/server.go"
+              - "cmd/web-${run.id}/main.go"
+              - "cmd/web-${run.id}/server/server.go"
               - "configs/configs.go"
-              - "configs/configs_test.go"
               - "go.mod"
               - "go.sum"
               - "internal/adapters/handlers/health/health.go"
-              - "internal/adapters/handlers/http/routes.go"
-              - "internal/adapters/handlers/http/users.go"
+              - "internal/adapters/handlers/web/routes.go"
+              - "internal/adapters/handlers/web/users.go"
               - "internal/adapters/handlers/middleware/middleware.go"
-              - "internal/adapters/loggers/zap/logger.go"
+              - "internal/adapters/loggers/slog/logger.go"
               - "internal/adapters/repositories/memory/repository.go"
               - "internal/core/shared/logger.interface.go"
               - "internal/core/user/domain/user.go"
-              - "internal/core/user/domain/user_test.go"
               - "internal/core/user/ports/user-repository.interface.go"
               - "internal/core/user/ports/user-service.interface.go"
               - "internal/core/user/services/user.service.go"
-              - "internal/core/user/services/user.service_test.go"
               - "internal/web/static/styles.css"
               - "internal/web/templates/error.html"
               - "internal/web/templates/user.html"
               - "internal/web/templates/users.html"
               - "internal/web/web.go"
-              - "tools/tools.go"
-              - "tools/tools_test.go"
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["web-${run.id}"] }
@@ -375,11 +338,10 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "web-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
-              go.uber.org/zap: "v1.28.0"
       - id: arch-lint
         do: cli.run
         with: { command: generate-yaml, args: ["web-${run.id}", ".go-arch-lint.yml"] }
@@ -394,24 +356,22 @@ scenarios:
               repositories: { "in": "internal/adapters/repositories/*" }
               loggers: { "in": "internal/adapters/loggers/*" }
               handlers: { "in": "internal/adapters/handlers/*" }
-              cmd-server: { "in": "cmd/server" }
+              cmd-server: { "in": "cmd/web-${run.id}/server" }
               web: { "in": "internal/web" }
               configs: { "in": "configs" }
-              tools: { "in": "tools" }
-              cmd: { "in": "cmd" }
+              cmd: { "in": "cmd/web-${run.id}" }
             $.stdout_json.deps:
               user-ports: { "mayDependOn": ["user-domain"] }
               user-services: { "mayDependOn": ["user-domain", "user-ports"] }
-              repositories: { "mayDependOn": ["user-domain", "shared"], "anyVendorDeps": true }
-              loggers: { "mayDependOn": ["shared"], "anyVendorDeps": true }
-              handlers: { "mayDependOn": ["user-domain", "user-ports", "shared", "web"], "anyVendorDeps": true }
-              configs: { "mayDependOn": ["tools"], "anyVendorDeps": true }
+              repositories: { "mayDependOn": ["user-domain", "shared", "configs"], "anyVendorDeps": true }
+              loggers: { "mayDependOn": ["shared"] }
+              handlers: { "mayDependOn": ["user-domain", "user-ports", "shared", "configs", "web"], "anyVendorDeps": true }
+              configs: { "anyVendorDeps": true }
               cmd:
                 mayDependOn:
                   - "shared"
                   - "loggers"
                   - "configs"
-                  - "tools"
                   - "user-domain"
                   - "user-ports"
                   - "user-services"
@@ -429,7 +389,6 @@ scenarios:
                   - "repositories"
                   - "loggers"
                   - "configs"
-                  - "tools"
                   - "handlers"
                   - "web"
                 anyVendorDeps: true
@@ -450,9 +409,9 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_json.targets: ["run", "test", "test-cover", "fix", "fix-check", "lint", "arch", "arch-check"]
-            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.14.0"
-            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.15.0"
+            $.stdout_json.targets: ["run", "lint", "arch-check", "check"]
+            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.15.0"
+            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.19.3"
       - id: dockerfile
         do: cli.run
         with: { command: generate-dockerfile, args: ["web-${run.id}"] }
@@ -461,18 +420,18 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.syntax: "docker/dockerfile:1"
             $.stdout_json.instructions:
-              - "FROM golang:1.27.3-bookworm AS build"
+              - "FROM golang:1.27.5-trixie AS build"
               - "WORKDIR /src"
               - "COPY go.mod go.sum ./"
               - "RUN go mod download"
               - "COPY . ."
-              - "RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd"
-              - "FROM gcr.io/distroless/static-debian12:nonroot"
+              - "RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd/web-${run.id}"
+              - "FROM gcr.io/distroless/static-debian13:nonroot"
               - "WORKDIR /home/nonroot"
-              - "COPY --from=build /out/app /home/nonroot/app"
+              - "COPY --from=build /out/app /app"
               - "ENV PORT=8080"
               - "EXPOSE 8080"
-              - "ENTRYPOINT [\"/home/nonroot/app\"]"
+              - "ENTRYPOINT [\"/app\"]"
       - id: gofmt
         do: cli.run
         with: { command: generate-gofmt, args: ["web-${run.id}"] }
@@ -480,7 +439,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 20, "unformatted": [] }
+            $.stdout_json: { "go_files": 15, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s
@@ -503,7 +462,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "wk-${run.id}", "-t", "worker", "-b", "redis", "-l", "slog"] }
+        with: { command: new, args: ["-n", "wk-${run.id}", "-t", "worker", "-b", "redis"] }
         expect:
           equal:
             $.exit_code: 0
@@ -524,6 +483,7 @@ scenarios:
             $.stdout_json.files:
               - ".dockerignore"
               - ".env"
+              - ".env.example"
               - ".gitignore"
               - ".go-arch-lint.yml"
               - ".golangci.yml"
@@ -532,9 +492,8 @@ scenarios:
               - "LICENSE"
               - "Makefile"
               - "README.md"
-              - "cmd/main.go"
+              - "cmd/wk-${run.id}/main.go"
               - "configs/configs.go"
-              - "configs/configs_test.go"
               - "docker-compose.yml"
               - "go.mod"
               - "go.sum"
@@ -544,9 +503,6 @@ scenarios:
               - "internal/core/shared/logger.interface.go"
               - "internal/core/user/domain/events.go"
               - "internal/core/user/domain/user.go"
-              - "internal/core/user/domain/user_test.go"
-              - "tools/tools.go"
-              - "tools/tools_test.go"
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["wk-${run.id}"] }
@@ -554,12 +510,12 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "wk-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
-              github.com/redis/go-redis/v9: "v9.23.0"
-            "$.stdout_json.indirect['golang.org/x/sys']": "v0.49.0"
+              github.com/redis/go-redis/v9: "v9.24.1"
+            "$.stdout_json.indirect['golang.org/x/sys']": "v0.50.0"
       - id: arch-lint
         do: cli.run
         with: { command: generate-yaml, args: ["wk-${run.id}", ".go-arch-lint.yml"] }
@@ -573,15 +529,14 @@ scenarios:
               brokers: { "in": "internal/adapters/brokers/*" }
               events: { "in": "internal/adapters/events" }
               configs: { "in": "configs" }
-              tools: { "in": "tools" }
-              cmd: { "in": "cmd" }
+              cmd: { "in": "cmd/wk-${run.id}" }
             $.stdout_json.deps:
-              loggers: { "mayDependOn": ["shared"], "anyVendorDeps": true }
-              brokers: { "anyVendorDeps": true }
+              loggers: { "mayDependOn": ["shared"] }
+              brokers: { "mayDependOn": ["configs"], "anyVendorDeps": true }
               events: { "mayDependOn": ["user-domain"], "anyVendorDeps": true }
-              configs: { "mayDependOn": ["tools"], "anyVendorDeps": true }
+              configs: { "anyVendorDeps": true }
               cmd:
-                mayDependOn: ["shared", "loggers", "configs", "tools", "user-domain", "brokers", "events"]
+                mayDependOn: ["shared", "loggers", "configs", "user-domain", "brokers", "events"]
                 anyVendorDeps: true
       - id: compose
         do: cli.run
@@ -589,7 +544,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            "$.stdout_json.services['redis'].image": "redis:7.4"
+            "$.stdout_json.services['redis'].image": "redis:8.12"
             "$.stdout_json.services['redis'].volumes": ["redis_volume:/data"]
             "$.stdout_json.services['redis'].healthcheck.test[0]": "CMD-SHELL"
             "$.stdout_json.services['redis'].healthcheck.interval": "10s"
@@ -616,10 +571,11 @@ scenarios:
             $.stdout_json.PROJECT_NAME: "wk-${run.id}"
             $.stdout_json.REDIS_HOST: "localhost"
             $.stdout_json.REDIS_PORT: "6379"
-            $.stdout_json.REDIS_CHANNEL: "wk-${run.id}-users"
+            $.stdout_json.REDIS_STREAM: "wk-${run.id}-users"
+            $.stdout_json.REDIS_GROUP: "wk-${run.id}"
             $.stdout_json.REDIS_TLS: "false"
           keys:
-            $.stdout_json: ["PROJECT_NAME", "REDIS_HOST", "REDIS_PORT", "REDIS_CHANNEL", "REDIS_TLS", "REDIS_PASSWORD"]
+            $.stdout_json: ["PROJECT_NAME", "REDIS_HOST", "REDIS_PORT", "REDIS_STREAM", "REDIS_GROUP", "REDIS_TLS", "REDIS_PASSWORD"]
           matches:
             $.stdout_json.REDIS_PASSWORD: "[0-9a-f]{32}"
       - id: makefile
@@ -630,18 +586,14 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.targets:
               - "run"
-              - "test"
-              - "test-cover"
-              - "fix"
-              - "fix-check"
               - "lint"
-              - "arch"
               - "arch-check"
+              - "check"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
-            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.14.0"
-            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.15.0"
+            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.15.0"
+            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.19.3"
       - id: dockerfile
         do: cli.run
         with: { command: generate-dockerfile, args: ["wk-${run.id}"] }
@@ -650,16 +602,16 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.syntax: "docker/dockerfile:1"
             $.stdout_json.instructions:
-              - "FROM golang:1.27.3-bookworm AS build"
+              - "FROM golang:1.27.5-trixie AS build"
               - "WORKDIR /src"
               - "COPY go.mod go.sum ./"
               - "RUN go mod download"
               - "COPY . ."
-              - "RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd"
-              - "FROM gcr.io/distroless/static-debian12:nonroot"
+              - "RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags=\"-s -w\" -o /out/app ./cmd/wk-${run.id}"
+              - "FROM gcr.io/distroless/static-debian13:nonroot"
               - "WORKDIR /home/nonroot"
-              - "COPY --from=build /out/app /home/nonroot/app"
-              - "ENTRYPOINT [\"/home/nonroot/app\"]"
+              - "COPY --from=build /out/app /app"
+              - "ENTRYPOINT [\"/app\"]"
       - id: gofmt
         do: cli.run
         with: { command: generate-gofmt, args: ["wk-${run.id}"] }
@@ -667,7 +619,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 12, "unformatted": [] }
+            $.stdout_json: { "go_files": 8, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s
@@ -690,7 +642,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "api-all-${run.id}", "-t", "api", "-f", "echo", "-d", "mysql", "-b", "kafka", "-o", "otel", "-a", "jwt", "-s", "swagger", "-c", "github", "-l", "slog"] }
+        with: { command: new, args: ["-n", "api-all-${run.id}", "-t", "api", "-d", "mysql", "-b", "kafka", "-o", "otel", "-a", "jwt", "-s", "swagger", "-c", "github"] }
         expect:
           equal:
             $.exit_code: 0
@@ -713,6 +665,7 @@ scenarios:
             $.stdout_json.files:
               - ".dockerignore"
               - ".env"
+              - ".env.example"
               - ".github/workflows/ci.yml"
               - ".gitignore"
               - ".go-arch-lint.yml"
@@ -722,11 +675,10 @@ scenarios:
               - "LICENSE"
               - "Makefile"
               - "README.md"
-              - "cmd/hashpassword/main.go"
-              - "cmd/main.go"
-              - "cmd/server/server.go"
+              - "cmd/api-all-${run.id}/hashpassword/main.go"
+              - "cmd/api-all-${run.id}/main.go"
+              - "cmd/api-all-${run.id}/server/server.go"
               - "configs/configs.go"
-              - "configs/configs_test.go"
               - "configs/otel-collector.yaml"
               - "docker-compose.yml"
               - "go.mod"
@@ -739,8 +691,8 @@ scenarios:
               - "internal/adapters/brokers/kafka/kafka.go"
               - "internal/adapters/events/events.go"
               - "internal/adapters/handlers/auth/auth.go"
-              - "internal/adapters/handlers/echo/routes.go"
-              - "internal/adapters/handlers/echo/users.go"
+              - "internal/adapters/handlers/rest/routes.go"
+              - "internal/adapters/handlers/rest/users.go"
               - "internal/adapters/handlers/health/health.go"
               - "internal/adapters/handlers/middleware/middleware.go"
               - "internal/adapters/loggers/slog/logger.go"
@@ -749,16 +701,12 @@ scenarios:
               - "internal/core/shared/logger.interface.go"
               - "internal/core/user/domain/events.go"
               - "internal/core/user/domain/user.go"
-              - "internal/core/user/domain/user_test.go"
               - "internal/core/user/ports/event-publisher.interface.go"
               - "internal/core/user/ports/user-repository.interface.go"
               - "internal/core/user/ports/user-service.interface.go"
               - "internal/core/user/services/user.service.go"
-              - "internal/core/user/services/user.service_test.go"
               - "migrations/000001_create_users.down.sql"
               - "migrations/000001_create_users.up.sql"
-              - "tools/tools.go"
-              - "tools/tools_test.go"
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["api-all-${run.id}"] }
@@ -766,20 +714,20 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "api-all-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
-              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.72.0"
-              go.opentelemetry.io/otel: "v1.47.0"
-              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.47.0"
-              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.47.0"
-              go.opentelemetry.io/otel/sdk: "v1.47.0"
-              go.opentelemetry.io/otel/sdk/metric: "v1.47.0"
-              go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp: "v0.72.0"
-              github.com/go-sql-driver/mysql: "v1.10.1"
-              github.com/golang-jwt/jwt/v5: "v5.3.1"
-              github.com/labstack/echo/v5: "v5.4.4"
+              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.73.0"
+              go.opentelemetry.io/otel: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.48.0"
+              go.opentelemetry.io/otel/sdk: "v1.48.0"
+              go.opentelemetry.io/otel/sdk/metric: "v1.48.0"
+              go.opentelemetry.io/otel/trace: "v1.48.0"
+              go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp: "v0.73.0"
+              github.com/go-sql-driver/mysql: "v1.11.0"
+              github.com/golang-jwt/jwt/v5: "v5.4.0"
               github.com/segmentio/kafka-go: "v0.4.51"
               github.com/swaggest/swgui: "v1.8.9"
       - id: arch-lint
@@ -793,7 +741,6 @@ scenarios:
                 - "shared"
                 - "loggers"
                 - "configs"
-                - "tools"
                 - "user-domain"
                 - "user-ports"
                 - "user-services"
@@ -814,7 +761,6 @@ scenarios:
                 - "repositories"
                 - "loggers"
                 - "configs"
-                - "tools"
                 - "handlers"
                 - "api-response"
                 - "brokers"
@@ -836,7 +782,6 @@ scenarios:
               - "events"
               - "observability"
               - "configs"
-              - "tools"
               - "cmd"
       - id: compose
         do: cli.run
@@ -846,7 +791,7 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.volumes: { "mysql_volume": null }
             "$.stdout_json.services['otel-collector']":
-              image: "otel/opentelemetry-collector-contrib:0.128.0"
+              image: "otel/opentelemetry-collector-contrib:0.166.0"
               command: ["--config=/etc/otel/config.yaml"]
               volumes: ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
               ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
@@ -858,7 +803,7 @@ scenarios:
               timeout: "10s"
               retries: 10
               start_period: "20s"
-            "$.stdout_json.services['mysql'].image": "mysql:8.4"
+            "$.stdout_json.services['mysql'].image": "mysql:9.7"
           keys:
             $.stdout_json.services: ["mysql", "kafka", "otel-collector"]
       - id: env
@@ -870,7 +815,6 @@ scenarios:
             $.stdout_json.PROJECT_NAME: "api-all-${run.id}"
             $.stdout_json.PORT: "8080"
             $.stdout_json.CORS_ALLOWED_ORIGINS: ""
-            $.stdout_json.MYSQL_HOST: "localhost"
             $.stdout_json.MYSQL_PORT: "3306"
             $.stdout_json.MYSQL_DATABASE: "mysql-testing"
             $.stdout_json.MYSQL_USERNAME: "app"
@@ -878,6 +822,7 @@ scenarios:
             $.stdout_json.KAFKA_PORT: "9092"
             $.stdout_json.KAFKA_TOPIC: "api-all-${run.id}-users"
             $.stdout_json.KAFKA_GROUP_ID: "api-all-${run.id}"
+            $.stdout_json.KAFKA_TLS: "false"
             $.stdout_json.OTEL_SERVICE_NAME: "api-all-${run.id}"
             $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4317"
             $.stdout_json.OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=development"
@@ -892,7 +837,7 @@ scenarios:
               - "PROJECT_NAME"
               - "PORT"
               - "CORS_ALLOWED_ORIGINS"
-              - "MYSQL_HOST"
+              - "MYSQL_URL"
               - "MYSQL_PORT"
               - "MYSQL_DATABASE"
               - "MYSQL_USERNAME"
@@ -900,6 +845,7 @@ scenarios:
               - "KAFKA_PORT"
               - "KAFKA_TOPIC"
               - "KAFKA_GROUP_ID"
+              - "KAFKA_TLS"
               - "OTEL_SERVICE_NAME"
               - "OTEL_EXPORTER_OTLP_ENDPOINT"
               - "OTEL_RESOURCE_ATTRIBUTES"
@@ -914,6 +860,7 @@ scenarios:
               - "JWT_SECRET"
               - "AUTH_PASSWORD_HASH"
           matches:
+            $.stdout_json.MYSQL_URL: "mysql://app:[0-9a-f]{32}@localhost:3306/mysql-testing"
             $.stdout_json.MYSQL_PASSWORD: "[0-9a-f]{32}"
             $.stdout_json.MYSQL_ROOT_PASSWORD: "[0-9a-f]{32}"
             $.stdout_json.JWT_SECRET: "[A-Za-z0-9_-]{43}"
@@ -950,13 +897,9 @@ scenarios:
             $.stdout_json.targets:
               - "run"
               - "hash-password"
-              - "test"
-              - "test-cover"
-              - "fix"
-              - "fix-check"
               - "lint"
-              - "arch"
               - "arch-check"
+              - "check"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -970,7 +913,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 30, "unformatted": [] }
+            $.stdout_json: { "go_files": 25, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s

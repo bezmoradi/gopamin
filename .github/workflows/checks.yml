@@ -1,0 +1,69 @@
+name: Checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: CLI and generated projects
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the CLI (gofmt, vet, tests)
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Not gofmt-clean:"; echo "$unformatted"; exit 1
+          fi
+          go vet ./...
+          go test ./...
+      - name: Lint the CLI (golangci-lint, at the version generated projects pin)
+        run: |
+          version=$(sed -n 's/^GOLANGCI_LINT_VERSION := //p' internal/templates/common/files/makefile.tmpl)
+          if [ -z "$version" ]; then
+            echo "GOLANGCI_LINT_VERSION not found in makefile.tmpl"; exit 1
+          fi
+          go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$version" run ./...
+      - name: Generate one project per type and API style, and run make check in each
+        env:
+          GOPAMIN_NO_UPDATE_CHECK: "1"
+        run: |
+          go build -o "$RUNNER_TEMP/gopamin" .
+          work="$RUNNER_TEMP/projects"
+          mkdir -p "$work"
+          cd "$work"
+          n=0
+          while IFS= read -r shape; do
+            [ -n "$shape" ] || continue
+            n=$((n + 1))
+            echo "::group::p$n: gopamin new $shape"
+            "$RUNNER_TEMP/gopamin" new -n "p$n" $shape
+            (cd "p$n" && make check)
+            echo "::endgroup::"
+          done <<'SHAPES'
+          -t hello-world
+          -t api -b kafka -d postgres -o otel -a jwt -s swagger -c github
+          -t api -p graphql -b rabbitmq -d mysql -a jwt
+          -t api -p grpc -b redis -d mongodb -o otel -a jwt
+          -t web-app -b rabbitmq -d sqlite -o otel
+          -t worker -b redis -d cassandra -o otel
+          -t worker -b kafka -d dynamodb
+          SHAPES

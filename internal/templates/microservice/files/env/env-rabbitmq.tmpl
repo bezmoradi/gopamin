@@ -4,4 +4,8 @@ RABBITMQ_PORT=5672
 RABBITMQ_MANAGEMENT_PORT=15672
 RABBITMQ_USER=app
 RABBITMQ_PASSWORD={{.Secrets.BrokerPassword}}
-RABBITMQ_QUEUE={{.Slug}}-users
+# Events go to the fanout exchange; each service reads its own queue bound to it, so every service gets every event.
+RABBITMQ_EXCHANGE={{.Slug}}-users
+RABBITMQ_QUEUE={{.Slug}}
+# true for a server that requires TLS (amqps, most managed RabbitMQ); the local container is plain TCP.
+RABBITMQ_TLS=false

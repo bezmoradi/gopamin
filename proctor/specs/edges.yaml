@@ -1,11 +1,11 @@
 scenarios:
   - id: edg-001
-    name: a module path keeps its slashes, dots and case in go.mod and the imports, and its folder replaces each slash with a dash and is lower-cased
+    name: a module path keeps its slashes, dots and case in go.mod and the imports, its folder and the entry point's folder in cmd/ are both named after its last element, lower-cased
     steps:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: [-n, "github.com/Acme/Edg ${run.id}", -t, hello-world, -l, slog] }
+        with: { command: new, args: [-n, "github.com/Acme/Edg ${run.id}", -t, api] }
         expect:
           equal: { $.exit_code: 0, $.timed_out: false }
           contains: { $.stdout_text: "\ngithub.com/Acme/Edg-${run.id} project has been successfully created." }
@@ -14,30 +14,31 @@ scenarios:
         do: cli.run
         with: { command: work }
         expect:
-          equal: { $.exit_code: 0, $.stdout_json.entries: ["github.com-acme-edg-${run.id}"] }
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["edg-${run.id}"] }
       - id: go-mod
         do: cli.run
-        with: { command: read, args: ["github.com-acme-edg-${run.id}", go.mod] }
+        with: { command: generate-gomod, args: ["edg-${run.id}"] }
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: "module github.com/Acme/Edg-${run.id}\n\ngo 1.27.3\n\nrequire github.com/joho/godotenv v1.5.1\n"
+            $.stdout_json.module: "github.com/Acme/Edg-${run.id}"
+            $.stdout_json.go: "1.27.5"
       - id: main-imports
         do: cli.run
-        with: { command: read, args: ["github.com-acme-edg-${run.id}", cmd/main.go] }
+        with: { command: read, args: ["edg-${run.id}", "cmd/edg-${run.id}/main.go"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n\t\"github.com/Acme/Edg-${run.id}/configs\"\n" }
       - id: env-file
         do: cli.run
-        with: { command: read, args: ["github.com-acme-edg-${run.id}", .env] }
+        with: { command: read, args: ["edg-${run.id}", .env] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "PROJECT_NAME=github.com/Acme/Edg-${run.id}\n" }
     cleanup:
       - id: remove
         do: cli.run
-        with: { command: remove, args: ["github.com-acme-edg-${run.id}"] }
+        with: { command: remove, args: ["edg-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
 
@@ -47,7 +48,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: [-n, "  Café Bar.v2_${run.id}! ", -t, hello-world, -l, slog] }
+        with: { command: new, args: [-n, "  Café Bar.v2_${run.id}! ", -t, hello-world] }
         expect:
           equal: { $.exit_code: 0, $.timed_out: false }
           contains: { $.stdout_text: "\nCaf--Bar.v2_${run.id}- project has been successfully created." }
@@ -63,7 +64,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: "module Caf--Bar.v2_${run.id}-\n\ngo 1.27.3\n\nrequire github.com/joho/godotenv v1.5.1\n"
+            $.stdout_text: "module Caf--Bar.v2_${run.id}-\n\ngo 1.27.5\n"
     cleanup:
       - id: remove
         do: cli.run
@@ -77,11 +78,11 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: [-n, "edg-${run.id}/", -t, hello-world, -l, slog] }
+        with: { command: new, args: [-n, "edg-${run.id}/", -t, hello-world] }
         expect:
           equal: { $.exit_code: 1, $.timed_out: false, $.stderr_text: "" }
           contains: { $.stdout_text: "\nError generating project: go mod init edg-${run.id}/: exit status 1\ngo: malformed module path \"edg-${run.id}/\": trailing slash\n" }
-          matches: { $.stdout_text: '(?s)cmd/main\.go created\n.*\.golangci\.yml created\nError generating project: [^\n]*\ngo: [^\n]*\n' }
+          matches: { $.stdout_text: '(?s)cmd/edg-${run.id}/main\.go created\n.*\.golangci\.yml created\nError generating project: [^\n]*\ngo: [^\n]*\n' }
           excludes: { $.stdout_text: successfully created }
       - id: work
         do: cli.run
@@ -90,13 +91,13 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_json.entries: [] }
       - id: tree
         do: cli.run
-        with: { command: tree, args: ["edg-${run.id}-"] }
+        with: { command: tree, args: ["edg-${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.exists: false }
     cleanup:
       - id: remove
         do: cli.run
-        with: { command: remove, args: ["edg-${run.id}-"] }
+        with: { command: remove, args: ["edg-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
 
@@ -111,10 +112,10 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new-nocache, args: [-n, "edg-${run.id}", -t, hello-world, -l, slog] }
+        with: { command: new-nocache, args: [-n, "edg-${run.id}", -t, api] }
         expect:
           equal: { $.exit_code: 1, $.timed_out: false, $.stderr_text: "" }
-          matches: { $.stdout_text: '(?s)cmd/main\.go created\n.*\.golangci\.yml created\nError generating project: go get github\.com/joho/godotenv@v1\.5\.1 [^\n]*: exit status 1\ngo: github\.com/joho/godotenv@v1\.5\.1: module lookup disabled by GOPROXY=off\n.*' }
+          matches: { $.stdout_text: '(?s)internal/core/user/domain/user\.go created\n.*\.dockerignore created\nError generating project: go get github\.com/google/uuid@v1\.6\.0 [^\n]*: exit status 1\ngo: github\.com/google/uuid@v1\.6\.0: module lookup disabled by GOPROXY=off\n.*' }
           excludes: { $.stdout_text: successfully created }
       - id: work
         do: cli.run
@@ -156,7 +157,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: [-n, "Taken-${run.id}", -t, hello-world, -l, slog] }
+        with: { command: new, args: [-n, "Taken-${run.id}", -t, hello-world] }
         expect:
           equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "\"taken-${run.id}\" already exists in the current directory\n", $.stderr_text: "" }
       - id: work
@@ -213,13 +214,13 @@ scenarios:
       - id: generate-over-file
         do: cli.run
         timeout: 120s
-        with: { command: new, args: [-n, "file-${run.id}", -t, hello-world, -l, slog] }
+        with: { command: new, args: [-n, "file-${run.id}", -t, hello-world] }
         expect:
           equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "\"file-${run.id}\" already exists in the current directory\n", $.stderr_text: "" }
       - id: generate-over-link
         do: cli.run
         timeout: 120s
-        with: { command: new, args: [-n, "link-${run.id}", -t, hello-world, -l, slog] }
+        with: { command: new, args: [-n, "link-${run.id}", -t, hello-world] }
         expect:
           equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "\"link-${run.id}\" already exists in the current directory\n", $.stderr_text: "" }
       - id: work
@@ -246,6 +247,197 @@ scenarios:
       - id: remove-link
         do: cli.run
         with: { command: remove, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-007
+    name: --dir generates into a folder that holds only a .git, keeping the repository and naming its git user in LICENSE, or into a folder it creates, and never in a folder named after -n
+    setup:
+      - id: seed
+        do: cli.run
+        with: { command: seed, args: ["repo-${run.id}", repo] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded repo repo-${run.id}\n" }
+    steps:
+      - id: generate-into-repo
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme/Dir-${run.id}", -t, hello-world, --dir, "repo-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme/Dir-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: generate-into-new
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme/Made-${run.id}", -t, hello-world, --dir, "made-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme/Made-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["made-${run.id}", "repo-${run.id}"] }
+      - id: repo-tree
+        do: cli.run
+        with: { command: tree, args: ["repo-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present: [$.stdout_json.files.LICENSE, "$.stdout_json.files['go.mod']"]
+          contains: { $.stdout_text: ['"cmd/dir-${run.id}/main.go":"file"'] }
+      - id: repo-git-config
+        do: cli.run
+        with: { command: read, args: ["repo-${run.id}", .git/config] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\tname = Edge repo-${run.id}\n" }
+      - id: repo-license
+        do: cli.run
+        with: { command: read, args: ["repo-${run.id}", LICENSE] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)MIT License\n\nCopyright \(c\) 20[0-9]{2} Edge repo-${run.id}\n.*' }
+      - id: repo-go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["repo-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.module: "github.com/acme/Dir-${run.id}" }
+      - id: made-tree
+        do: cli.run
+        with: { command: tree, args: ["made-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          contains: { $.stdout_text: ['"cmd/made-${run.id}/main.go":"file"'] }
+    cleanup:
+      - id: remove-repo
+        do: cli.run
+        with: { command: remove, args: ["repo-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-made
+        do: cli.run
+        with: { command: remove, args: ["made-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-008
+    name: --dir refuses a folder that holds anything but .git, a file and a symbolic link, and gopamin leaves each as it was
+    steps:
+      - id: link-free
+        do: cli.run
+        with: { command: stat, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: none, link: "", text: "" } }
+      - id: seed-dir
+        do: cli.run
+        with: { command: seed, args: ["full-${run.id}", dir] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded dir full-${run.id}\n" }
+      - id: seed-file
+        do: cli.run
+        with: { command: seed, args: ["file-${run.id}", file] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded file file-${run.id}\n" }
+      - id: seed-link
+        do: cli.run
+        with: { command: seed, args: ["link-${run.id}", symlink] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded symlink link-${run.id}\n" }
+      - id: generate-into-full
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "full-${run.id}", -t, hello-world, --dir, "full-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "The --dir folder \"full-${run.id}\" must be empty apart from .git\n", $.stderr_text: "" }
+      - id: generate-into-file
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "x-${run.id}", -t, hello-world, --dir, "file-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "The --dir path \"file-${run.id}\" is not a folder\n", $.stderr_text: "" }
+      - id: generate-into-link
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "x-${run.id}", -t, hello-world, --dir, "link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "The --dir folder \"link-${run.id}\" is a symbolic link; give the folder it points to\n", $.stderr_text: "" }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["file-${run.id}", "full-${run.id}", "link-${run.id}"] }
+      - id: full-tree
+        do: cli.run
+        with: { command: tree, args: ["full-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: false }
+          keys: { $.stdout_json.files: [keep.txt, sub/note.txt] }
+      - id: file
+        do: cli.run
+        with: { command: stat, args: ["file-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: file, link: "", text: "a file, not a folder\n" } }
+      - id: link
+        do: cli.run
+        with: { command: stat, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: symlink, link: missing-target, text: "" } }
+    cleanup:
+      - id: remove-full
+        do: cli.run
+        with: { command: remove, args: ["full-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-file
+        do: cli.run
+        with: { command: remove, args: ["file-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-link
+        do: cli.run
+        with: { command: remove, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-009
+    name: when generation fails in a --dir folder that held only a .git, gopamin removes what it wrote and keeps the folder and its repository
+    setup:
+      - id: seed
+        do: cli.run
+        with: { command: seed, args: ["kept-${run.id}", repo] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded repo kept-${run.id}\n" }
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new-nocache, args: [-n, "edg-${run.id}", -t, api, --dir, "kept-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stderr_text: "" }
+          matches: { $.stdout_text: '(?s)internal/core/user/domain/user\.go created\n.*Error generating project: go get github\.com/google/uuid@v1\.6\.0 [^\n]*: exit status 1\n.*' }
+          excludes: { $.stdout_text: successfully created }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["kept-${run.id}"] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["kept-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true, $.stdout_json.files: {} }
+      - id: git-config
+        do: cli.run
+        with: { command: read, args: ["kept-${run.id}", .git/config] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\tname = Edge kept-${run.id}\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["kept-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
 

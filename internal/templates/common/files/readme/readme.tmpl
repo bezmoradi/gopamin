@@ -13,43 +13,26 @@ $ make run
 You can also use the `go run` command in order to run your app as follows:
 
 ```text
-$ go run ./cmd/main.go
+$ go run ./cmd/{{.Binary}}
 ```
 
-As the `main.go` file, which is considered the entry point of the app, resides inside the `cmd` folder, while using the `go run` command, you need to pass the full path as above.
+The entry point, `cmd/{{.Binary}}/main.go`, sits in a folder named after the project, so `go build ./cmd/{{.Binary}}` and `go install ./cmd/{{.Binary}}` produce a binary called `{{.Binary}}`.
 {{- if ne .ProjectType "hello-world"}}
 
-To run it as a container instead, build the image and pass `.env` at run time; the "Container image" section of `AGENTS.md` covers reaching the compose services from the container:
+The app reads its settings from `.env` (a variable set in the environment wins) and checks them all at startup: when one is missing or malformed, it stops with one error that names every such key.
+
+To run it as a container instead, build the image and pass `.env` at run time{{if .HasCompose}}; the "Commands" section of `AGENTS.md` covers reaching the compose services from the container{{end}}:
 
 ```text
-$ docker build -t {{.Slug}} .
-$ docker run --rm --env-file .env{{if or (eq .ProjectType "api") (eq .ProjectType "web-app")}} -p 8080:8080{{end}} {{.Slug}}
+$ docker build -t {{.Binary}} .
+$ docker run --rm --env-file .env{{if .HasHTTP}} -p 127.0.0.1:8080:8080{{end}} {{.Binary}}
 ```
 {{- end}}
 
-## Run The Tests
-
-As with running the app, you have the option to use the `make` tool or employing the Golang's native commands. To run the tests using the `make` tool, run the following command in the terminal:
+## Check the project
 
 ```text
-$ make test
+$ make check
 ```
 
-Running the following command will yield identical functionality:
-
-```text
-$ go test -v ./...
-```
-
-The `-v` flag is used here in order to output test details while running the tests.
-Another testing command is also added to the `Makefile` called `test-cover` which will create a text file called `test-coverage.txt` at the root path of the project then open up a new browser tab showing the test coverage results.
-
-## Enforce Architecture Boundaries
-
-This project follows Clean Architecture: dependencies point inward only (`cmd → adapters → services → ports ← domain`). That rule is enforced mechanically by [go-arch-lint](https://github.com/fe3dback/go-arch-lint) using the generated `.go-arch-lint.yml`. To check it:
-
-```text
-$ make arch
-```
-
-A boundary violation — a database driver leaking into the domain, a service importing an HTTP handler, a stray package outside every layer — **fails the check**. Fix it by moving the code to the correct layer, not by loosening `.go-arch-lint.yml`. The `arch-check` target is the CI-friendly variant (it additionally refuses to pass if the linter has been disabled). The linter runs via `go run …@<pinned-version>`, so it never becomes a dependency of this project.
+It runs `gofmt`, `go vet`, `make lint` and `make arch-check`.{{if ne .ProjectType "hello-world"}} `arch-check` enforces the Clean Architecture rule (dependencies point inward only: `cmd → adapters → services → ports ← domain`) with [go-arch-lint](https://github.com/fe3dback/go-arch-lint) and `.go-arch-lint.yml`, and refuses to pass if that linter is switched off. Fix a violation by moving the code to the right layer, not by loosening the config.{{end}} Both linters run via `go run …@<pinned-version>`, so neither becomes a dependency of this project.

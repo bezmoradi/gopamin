@@ -1,8 +1,9 @@
-#Postgres
-POSTGRES_HOST=localhost
+# Postgres. The app reads POSTGRES_URL; the other keys configure the compose
+# container, so keep the URL in step with them. Percent-encode reserved characters
+# in the password. sslmode=disable suits only the local compose database; use
+# verify-full for a real server.
+POSTGRES_URL=postgres://app:{{.Secrets.DatabasePassword}}@localhost:5432/test?sslmode=disable
 POSTGRES_PORT=5432
 POSTGRES_DATABASE=test
 POSTGRES_USERNAME=app
 POSTGRES_PASSWORD={{.Secrets.DatabasePassword}}
-# disable suits only the local compose database; use verify-full for a real server.
-POSTGRES_SSLMODE=disable

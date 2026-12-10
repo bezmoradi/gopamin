@@ -12,9 +12,6 @@ func argsValidator() bool {
 	case name == "":
 		fmt.Println(`The -n flag is required. For more help, type "gopamin new -h"`)
 		return false
-	case logger == "":
-		fmt.Println(`The -l flag is required. For more help, type "gopamin new -h"`)
-		return false
 	case projectType == "":
 		fmt.Println(`The -t flag is required. For more help, type "gopamin new -h"`)
 		return false
@@ -35,18 +32,18 @@ func argsValidator() bool {
 		return false
 	}
 
-	if scaffolder.IsProjectNameTaken(name) {
+	if dir != "" {
+		if problem := scaffolder.TargetDirProblem(dir); problem != "" {
+			fmt.Println(problem)
+			return false
+		}
+	} else if scaffolder.IsProjectNameTaken(name) {
 		fmt.Printf("%q already exists in the current directory\n", scaffolder.DirectoryName(name))
 		return false
 	}
 
-	if projectType == "api" && !apiFrameworkValidator() {
-		fmt.Println(`The specified value for the -f flag for "api" projects is wrong. For more help, type "gopamin new -h"`)
-		return false
-	}
-
-	if projectType == "web-app" && !webAppFrameworkValidator() {
-		fmt.Println(`The specified value for the -f flag for "web-app" projects is wrong. For more help, type "gopamin new -h"`)
+	if projectType == "api" && !apiStyleValidator() {
+		fmt.Println(`The specified value for the -p flag is wrong. For more help, type "gopamin new -h"`)
 		return false
 	}
 
@@ -57,11 +54,6 @@ func argsValidator() bool {
 
 	if database != "" && !databaseValidator() {
 		fmt.Println(`The specified value for the -d flag is wrong. For more help, type "gopamin new -h"`)
-		return false
-	}
-
-	if !loggerValidator() {
-		fmt.Println(`The specified value for the -l flag is wrong. For more help, type "gopamin new -h"`)
 		return false
 	}
 
@@ -93,8 +85,8 @@ func argsValidator() bool {
 	}
 
 	if openapi != "" {
-		if projectType != "api" || framework == "graphql" {
-			fmt.Println(`The -s flag is only supported for REST "api" projects (not graphql)`)
+		if projectType != "api" || (apiStyle != "" && apiStyle != "rest") {
+			fmt.Println(`The -s flag is only supported for REST "api" projects (not graphql or grpc)`)
 			return false
 		}
 		if !openapiValidator() {
@@ -106,25 +98,23 @@ func argsValidator() bool {
 	return true
 }
 
-// flagsAllowedForType enforces which capability flags each project type requires
-// or forbids: -f (HTTP framework) for api/web-app, -b (broker) for worker.
 func flagsAllowedForType() (bool, string) {
+	if apiStyle != "" && projectType != "api" {
+		return false, `The -p flag is only supported for projects of type "api"`
+	}
 	switch projectType {
 	case "hello-world":
-		if framework != "" {
-			return false, `The -f flag is not allowed for projects of type "hello-world"`
-		}
 		if broker != "" {
 			return false, `The -b flag is not allowed for projects of type "hello-world"`
 		}
-	case "api", "web-app":
-		if framework == "" {
-			return false, `The -f flag is required for projects of type "api" and "web-app"`
+		if database != "" {
+			return false, `The -d flag is not allowed for projects of type "hello-world"`
+		}
+	case "api":
+		if apiStyle == "" {
+			apiStyle = "rest"
 		}
 	case "worker":
-		if framework != "" {
-			return false, `The -f flag is not allowed for projects of type "worker"`
-		}
 		if broker == "" {
 			return false, `The -b flag is required for projects of type "worker"`
 		}
@@ -137,12 +127,8 @@ func validateType() bool {
 	return slices.Contains(scaffolder.ProjectTypes(), projectType)
 }
 
-func webAppFrameworkValidator() bool {
-	return slices.Contains(scaffolder.Frameworks("web-app"), framework)
-}
-
-func apiFrameworkValidator() bool {
-	return slices.Contains(scaffolder.Frameworks("api"), framework)
+func apiStyleValidator() bool {
+	return slices.Contains(scaffolder.APIStyles(), apiStyle)
 }
 
 func brokerValidator() bool {
@@ -151,10 +137,6 @@ func brokerValidator() bool {
 
 func databaseValidator() bool {
 	return slices.Contains(scaffolder.Databases(), database)
-}
-
-func loggerValidator() bool {
-	return slices.Contains(scaffolder.Loggers(), logger)
 }
 
 func ciValidator() bool {

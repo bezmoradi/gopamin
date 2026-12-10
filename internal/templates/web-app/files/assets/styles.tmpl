@@ -26,13 +26,34 @@ h1 {
 
 .users li {
     padding: 0.25rem 0;
+    overflow-wrap: anywhere;
 }
 
-a {
-    color: LinkText;
+form {
+    margin: 1rem 0;
 }
 
-a:focus-visible {
+.inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+input,
+button {
+    font: inherit;
+    padding: 0.25rem 0.5rem;
+}
+
+input {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+a:focus-visible,
+input:focus-visible,
+button:focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 2px;
 }

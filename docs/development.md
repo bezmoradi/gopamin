@@ -4,7 +4,7 @@ This page is for working on Gopamin itself. [CLAUDE.md](../CLAUDE.md) holds the 
 
 ## Build from source
 
-With Go 1.27.3 or later, in Gopamin's checkout:
+With Go 1.27.5 or later, in Gopamin's checkout:
 
 ```sh
 go build -o gopamin github.com/bezmoradi/gopamin
@@ -14,9 +14,10 @@ go build -o gopamin github.com/bezmoradi/gopamin
 
 ```sh
 go build ./... && go vet ./... && go test ./... && test -z "$(gofmt -l .)"
+go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(sed -n 's/^GOLANGCI_LINT_VERSION := //p' internal/templates/common/files/makefile.tmpl)" run ./...
 ```
 
-`go test ./...` renders every template and parses the Go and YAML it produces, without generating a project. A change to the templates or the scaffolder also needs real projects generated and checked: [CLAUDE.md](../CLAUDE.md#testing) lists which checks and shapes.
+`go test ./...` renders every template and parses the Go and YAML it produces, without generating a project. A change to the templates or the scaffolder also needs real projects generated and checked: [CLAUDE.md](../CLAUDE.md#testing) lists which checks and shapes. On every pull request, the Checks workflow (`.github/workflows/checks.yml`) runs these commands (the root `.golangci.yml` holds the linters a generated project runs, `modernize` included) and `make check` in seven generated projects.
 
 The [Proctor](https://github.com/bezmoradi/proctor) suite in `proctor/` specifies the CLI and the projects it generates. With `proctor` on `PATH` and the network on, from the repository root:
 

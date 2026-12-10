@@ -214,7 +214,7 @@ jobs:
           cat > "$RUNNER_TEMP/notes.md" <<EOF
           Gopamin $TAG for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64. Each archive holds \`gopamin\`, \`LICENSE\`, \`NOTICES.txt\` (the licences of what is built into it) and a \`SHA256SUMS\` of its files.
 
-          Install this version into \`~/.local/bin\` (or \`GOPAMIN_INSTALL_DIR\`), with curl, tar, git, sha256sum or shasum, and Go, which Gopamin runs to create projects: Go 1.21 or later, which downloads Go 1.27.3 by itself, or Go 1.27.3 or later if \`GOTOOLCHAIN\` keeps it from downloading toolchains:
+          Install this version into \`~/.local/bin\` (or \`GOPAMIN_INSTALL_DIR\`), with curl, tar, git, sha256sum or shasum, and Go, which Gopamin runs to create projects: Go 1.21 or later, which downloads Go 1.27.5 by itself, or Go 1.27.5 or later if \`GOTOOLCHAIN\` keeps it from downloading toolchains:
 
           ${fence}bash
           curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh | sh

@@ -1,5 +1,5 @@
-# Auth (JWT), read by cmd/server. Every application route requires a bearer token,
-# and the server refuses to start if a value below is missing, short or a demo value.
+# Auth (JWT), checked by configs.Load at startup. Every application route requires a
+# bearer token, and the app refuses to start if a value below is missing or malformed.
 # JWT_SECRET signs and verifies tokens (HS256, at least 32 bytes). gopamin generated
 # a random one for this project; in production load it from a secret store.
 JWT_SECRET={{.Secrets.JWTSecret}}

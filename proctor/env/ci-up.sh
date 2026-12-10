@@ -1,7 +1,7 @@
 #!/bin/sh
-# up.sh in CI. .github/workflows/proctor.yml runs proctor run --authoritative
-# --base-environment, so Proctor runs the base commit's up.sh, copied outside the
-# checkout, and up.sh runs this when the workflow passes GOPAMIN_CI_SUBJECT. It
+# up.sh in CI. .github/workflows/proctor.yml runs proctor run --authoritative,
+# so Proctor runs the base commit's up.sh (the tested commit's with an approved
+# head), copied outside the checkout, and up.sh runs this when the workflow passes GOPAMIN_CI_SUBJECT. It
 # starts the instance, gopamin-1, as up.sh does locally, except that what the
 # tested commit generates runs only in a sandbox: the instance's bin/gopamin runs
 # bin/sandbox, which runs the build job's gopamin, or a script of the tested

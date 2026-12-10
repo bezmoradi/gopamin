@@ -1,0 +1,445 @@
+scenarios:
+  - id: gen-010
+    name: an api project with -p rest holds the REST routes and user handlers in internal/adapters/handlers/rest and the REST response types, no GraphQL handler, requires no HTTP module, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-rest-${run.id}", "-t", "api", "-p", "rest"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-rest-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-rest-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/rest/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/rest/users.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-rest-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-rest-${run.id}"
+            $.stdout_json.go: "1.27.5"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-rest-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "configs", "api-response"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "api-response"
+              - "configs"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-rest-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-rest-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-rest-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 17, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-rest-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-rest-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-015
+    name: an api project with -p graphql holds one GraphQL handler and no REST routes, response types or OpenAPI files, requires graph-gophers/graphql-go at its pinned version and embeds its schema file, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-graphql-${run.id}", "-t", "api", "-p", "graphql"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-graphql-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/schema.graphql']"
+            - "$.stdout_json.files['internal/adapters/handlers/health/health.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/rest/routes.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/routes.go']"
+          contains:
+            $.stdout_text:
+              - '"cmd/api-graphql-${run.id}/server/server.go":"file"'
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-graphql-${run.id}"
+            $.stdout_json.go: "1.27.5"
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/graph-gophers/graphql-go: "v1.11.2"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-graphql-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "configs"]
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "configs"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-graphql-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.GRAPHQL_INTROSPECTION: "false"
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS", "GRAPHQL_INTROSPECTION"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 13, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-graphql-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-016
+    name: an api project with -p grpc holds the user.v1 proto, its prebuilt Go code and a ConnectRPC handler in internal/adapters/handlers/grpc and no REST or GraphQL files, requires connect, grpchealth, grpcreflect and protobuf at their pinned versions, attaches the generated package as the proto component, has GRPC_REFLECTION off and a make generate target with buf pinned, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-grpc-${run.id}", "-t", "api", "-p", "grpc"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "api-grpc-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-grpc-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+            $.stdout_json.git: true
+          present:
+            - "$.stdout_json.files['proto/user/v1/user.proto']"
+            - "$.stdout_json.files['buf.yaml']"
+            - "$.stdout_json.files['buf.gen.yaml']"
+            - "$.stdout_json.files['internal/adapters/proto/user/v1/user.pb.go']"
+            - "$.stdout_json.files['internal/adapters/proto/user/v1/user.connect.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/grpc/users.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/health/health.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/rest/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['internal/adapters/api/response.go']"
+            - "$.stdout_json.files['internal/adapters/api/user.go']"
+            - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
+          contains:
+            $.stdout_text:
+              - '"cmd/api-grpc-${run.id}/server/server.go":"file"'
+      - id: generated-header
+        do: cli.run
+        with: { command: read, args: ["api-grpc-${run.id}", "internal/adapters/proto/user/v1/user.pb.go"] }
+        expect:
+          equal:
+            $.exit_code: 0
+          matches:
+            $.stdout_text: '(?s)^// Code generated by protoc-gen-go\. DO NOT EDIT\.\n// versions:\n// \tprotoc-gen-go v1\.36\.12\n.*\npackage userv1\n.*'
+          excludes:
+            $.stdout_text: ["api-grpc-"]
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-grpc-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.module: "api-grpc-${run.id}"
+            $.stdout_json.go: "1.27.5"
+            $.stdout_json.direct:
+              connectrpc.com/connect/v2: "v2.1.0"
+              connectrpc.com/grpchealth/v2: "v2.1.0"
+              connectrpc.com/grpcreflect/v2: "v2.0.0"
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              google.golang.org/protobuf: "v1.36.12"
+      - id: arch-lint
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-grpc-${run.id}", ".go-arch-lint.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            "$.stdout_json.components['proto']":
+              in: "internal/adapters/proto/**"
+            "$.stdout_json.deps['handlers']":
+              mayDependOn: ["user-domain", "user-ports", "shared", "configs", "proto"]
+              anyVendorDeps: true
+            "$.stdout_json.deps['proto']":
+              anyVendorDeps: true
+          keys:
+            $.stdout_json.components:
+              - "shared"
+              - "user-domain"
+              - "user-ports"
+              - "user-services"
+              - "repositories"
+              - "loggers"
+              - "handlers"
+              - "cmd-server"
+              - "proto"
+              - "configs"
+              - "cmd"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-grpc-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.PROJECT_NAME: "api-grpc-${run.id}"
+            $.stdout_json.PORT: "8080"
+            $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.GRPC_REFLECTION: "false"
+          keys:
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS", "GRPC_REFLECTION"]
+      - id: make
+        do: cli.run
+        with: { command: generate-make, args: ["api-grpc-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.targets: ["run", "generate", "lint", "arch-check", "check"]
+            $.stdout_json.variables.BUF_VERSION: "v1.76.0"
+            $.stdout_json.variables.GOLANGCI_LINT_VERSION: "v2.15.0"
+            $.stdout_json.variables.GO_ARCH_LINT_VERSION: "v1.19.3"
+      - id: buf-gen
+        do: cli.run
+        with: { command: generate-yaml, args: ["api-grpc-${run.id}", "buf.gen.yaml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: "v2"
+            "$.stdout_json.plugins[0].local": ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]
+            "$.stdout_json.plugins[0].opt": ["paths=source_relative", "Muser/v1/user.proto=api-grpc-${run.id}/internal/adapters/proto/user/v1;userv1"]
+            "$.stdout_json.plugins[1].local": ["go", "run", "connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@v2.1.0"]
+            "$.stdout_json.plugins[1].opt": ["paths=source_relative", "package_suffix", "Muser/v1/user.proto=api-grpc-${run.id}/internal/adapters/proto/user/v1;userv1"]
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-grpc-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 15, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-grpc-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-grpc-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-017
+    name: a grpc api with a database, a broker, -o otel, -a jwt and -c github requires otelconnect beside the OpenTelemetry SDK, keeps the JSON login and its hashpassword command, and is gofmt-clean and vets offline
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 150s
+        with: { command: new, args: ["-n", "grpc-all-${run.id}", "-t", "api", "-p", "grpc", "-d", "postgres", "-b", "kafka", "-o", "otel", "-a", "jwt", "-c", "github"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "grpc-all-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+        save:
+          demo_password: { from: $.stdout_text, capture: 'password "([A-Za-z0-9_-]+)"', secret: true }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["grpc-all-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exists: true
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/grpc/users.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['internal/adapters/observability/otel.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
+            - "$.stdout_json.files['.github/workflows/ci.yml']"
+          contains:
+            $.stdout_text:
+              - '"cmd/grpc-all-${run.id}/hashpassword/main.go":"file"'
+      - id: env
+        do: cli.run
+        with: { command: read, args: ["grpc-all-${run.id}", .env] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\nGRPC_REFLECTION=false\n" }
+          excludes: { $.stdout_text: "${demo_password}" }
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["grpc-all-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.direct:
+              connectrpc.com/connect/v2: "v2.1.0"
+              connectrpc.com/grpchealth/v2: "v2.1.0"
+              connectrpc.com/grpcreflect/v2: "v2.0.0"
+              connectrpc.com/otelconnect: "v0.12.0"
+              github.com/golang-jwt/jwt/v5: "v5.4.0"
+              github.com/google/uuid: "v1.6.0"
+              github.com/jackc/pgx/v5: "v5.13.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/segmentio/kafka-go: "v0.4.51"
+              go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp: "v0.73.0"
+              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.73.0"
+              go.opentelemetry.io/otel: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.48.0"
+              go.opentelemetry.io/otel/sdk: "v1.48.0"
+              go.opentelemetry.io/otel/sdk/metric: "v1.48.0"
+              go.opentelemetry.io/otel/trace: "v1.48.0"
+              google.golang.org/protobuf: "v1.36.12"
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["grpc-all-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: ""
+            $.stdout_json: { "go_files": 22, "unformatted": [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["grpc-all-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: ""
+            $.stderr_text: ""
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["grpc-all-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }

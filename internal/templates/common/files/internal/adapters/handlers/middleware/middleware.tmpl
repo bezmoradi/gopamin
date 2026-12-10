@@ -1,8 +1,3 @@
-// Package middleware provides transport-layer HTTP middleware applied to every
-// request regardless of the underlying framework: panic recovery, request
-// logging, CORS and cross-origin protection, a body-size cap, security headers,
-// and a per-request timeout. They are composed in cmd/server and wrap the
-// framework's http.Handler.
 package middleware
 
 import (
@@ -13,17 +8,16 @@ import (
 	"mime"
 {{- end}}
 	"net/http"
-	"os"
 	"runtime/debug"
 	"slices"
+{{- if .HasOpenAPI}}
 	"strings"
+{{- end}}
 	"time"
 
 	"{{.Name}}/internal/core/shared"
 )
 
-// Chain applies the given middleware to h so that the first one listed is the
-// outermost wrapper (it runs first on the way in and last on the way out).
 func Chain(h http.Handler, middleware ...func(http.Handler) http.Handler) http.Handler {
 	for _, m := range slices.Backward(middleware) {
 		h = m(h)
@@ -31,13 +25,6 @@ func Chain(h http.Handler, middleware ...func(http.Handler) http.Handler) http.H
 	return h
 }
 
-// Recover turns a panic in a downstream handler into a logged 500, so a single
-// bad request cannot crash the server. It matches net/http's own handling where
-// a 500 is impossible or wrong:
-//   - http.ErrAbortHandler is re-panicked untouched: the handler is deliberately
-//     aborting the response, and net/http closes the connection without logging;
-//   - if the response has already started, a 500 can no longer be sent, so the
-//     connection is aborted rather than left looking like a complete response.
 func Recover(logger shared.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +37,7 @@ func Recover(logger shared.Logger) func(http.Handler) http.Handler {
 				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(v)
 				}
-				logger.Error("panic recovered", "panic", fmt.Sprint(v), "method", r.Method, "path", r.URL.Path, "stack", string(debug.Stack()))
+				logger.Error(r.Context(), "panic recovered", "panic", fmt.Sprint(v), "method", r.Method, "path", r.URL.Path, "stack", string(debug.Stack()))
 				if rec.written {
 					panic(http.ErrAbortHandler)
 				}
@@ -61,14 +48,13 @@ func Recover(logger shared.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// RequestLogger logs one line per request: method, path, status, and duration.
 func RequestLogger(logger shared.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			rec := &recorder{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(rec, r)
-			logger.Info("request",
+			logger.Info(r.Context(), "request",
 				"method", r.Method,
 				"path", r.URL.Path,
 				"status", rec.status,
@@ -78,8 +64,6 @@ func RequestLogger(logger shared.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// Timeout bounds each request's context so a slow handler or datastore call
-// cannot hang a request indefinitely.
 func Timeout(d time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -90,11 +74,8 @@ func Timeout(d time.Duration) func(http.Handler) http.Handler {
 	}
 }
 
-// MaxBodyBytes is the largest request body the server reads: 1 MiB.
 const MaxBodyBytes = 1 << 20
 
-// MaxBytes caps request bodies at n bytes. A handler that reads past the cap gets
-// a *http.MaxBytesError, which the handlers answer with 413.
 func MaxBytes(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,22 +85,6 @@ func MaxBytes(n int64) func(http.Handler) http.Handler {
 	}
 }
 
-// AllowedOrigins reads CORS_ALLOWED_ORIGINS, a comma-separated list of origins
-// (scheme://host[:port]) whose browser pages may call this server. Empty means
-// same-origin only.
-func AllowedOrigins() []string {
-	var origins []string
-	for o := range strings.SplitSeq(os.Getenv("CORS_ALLOWED_ORIGINS"), ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			origins = append(origins, o)
-		}
-	}
-	return origins
-}
-
-// CORS answers cross-origin requests from the allowed origins only. Any other
-// origin gets no CORS headers, so the browser keeps the response from the calling
-// page; with an empty list the server is same-origin only.
 func CORS(allowed []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +93,12 @@ func CORS(allowed []string) func(http.Handler) http.Handler {
 			if origin != "" && slices.Contains(allowed, origin) {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+{{- if .IsGRPC}}
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Connect-Protocol-Version, Connect-Timeout-Ms, Grpc-Timeout, X-Grpc-Web, X-User-Agent")
+				w.Header().Set("Access-Control-Expose-Headers", "Grpc-Status, Grpc-Message, Grpc-Status-Details-Bin")
+{{- else}}
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+{{- end}}
 				w.Header().Set("Access-Control-Max-Age", "600")
 			}
 			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
@@ -140,11 +110,6 @@ func CORS(allowed []string) func(http.Handler) http.Handler {
 	}
 }
 
-// CrossOrigin rejects (403) a state-changing request that a browser sent from
-// another origin, using net/http's CrossOriginProtection (Sec-Fetch-Site, then
-// Origin against Host). A page elsewhere can't submit forms or fetches against
-// this server from the visitor's browser. Requests without those headers, such
-// as curl or another server, pass. The CORS allowlist is trusted.
 func CrossOrigin(allowed []string) (func(http.Handler) http.Handler, error) {
 	protection := http.NewCrossOriginProtection()
 	for _, origin := range allowed {
@@ -156,10 +121,6 @@ func CrossOrigin(allowed []string) (func(http.Handler) http.Handler, error) {
 }
 {{- if eq .ProjectType "api"}}
 
-// RequireJSON answers 415 to a POST, PUT or PATCH whose Content-Type isn't
-// application/json. Besides being correct, it means a cross-site HTML form or a
-// text/plain fetch can't reach a JSON handler: a JSON request from another
-// origin needs a CORS preflight, which only the allowed origins pass.
 func RequireJSON(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -177,13 +138,10 @@ func RequireJSON(next http.Handler) http.Handler {
 }
 {{- end}}
 
-// contentSecurityPolicy allows nothing the {{if eq .ProjectType "web-app"}}pages{{else}}API{{end}} doesn't use{{if eq .ProjectType "web-app"}} (same-origin CSS
-// and images){{end}}, and no framing.
-const contentSecurityPolicy = "{{if eq .ProjectType "web-app"}}default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'{{else}}default-src 'none'; frame-ancestors 'none'{{end}}"
+const contentSecurityPolicy = "{{if eq .ProjectType "web-app"}}default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'{{else}}default-src 'none'; base-uri 'none'; frame-ancestors 'none'{{end}}"{{if .HasOpenAPI}}
 
-// SecurityHeaders sets browser hardening headers on every response. cmd/server
-// wraps the whole mux with it, so the health probes and the mux's own redirects
-// and 404s get them too.
+const swaggerSecurityPolicy = "base-uri 'none'; frame-ancestors 'none'"{{end}}
+
 func SecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -192,8 +150,9 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 {{- if .HasOpenAPI}}
-		// Swagger UI runs inline scripts and styles, which this policy forbids.
-		if !strings.HasPrefix(r.URL.Path, "/swagger/") {
+		if strings.HasPrefix(r.URL.Path, "/swagger/") {
+			h.Set("Content-Security-Policy", swaggerSecurityPolicy)
+		} else {
 			h.Set("Content-Security-Policy", contentSecurityPolicy)
 		}
 {{- else}}
@@ -204,8 +163,6 @@ func SecurityHeaders(next http.Handler) http.Handler {
 }
 
 
-// recorder remembers the status a handler wrote and whether it has started the
-// response. A Write without WriteHeader is an implicit 200.
 type recorder struct {
 	http.ResponseWriter
 	status  int
@@ -225,7 +182,13 @@ func (r *recorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
-// Unwrap lets http.ResponseController reach the underlying ResponseWriter.
+func (r *recorder) Flush() {
+	r.written = true
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
 func (r *recorder) Unwrap() http.ResponseWriter {
 	return r.ResponseWriter
 }

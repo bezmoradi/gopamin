@@ -13,53 +13,56 @@ import (
 {{- end}}
 	"syscall"
 
-	"{{.Name}}/cmd/server"
+	"{{.Name}}/cmd/{{.Binary}}/server"
 	"{{.Name}}/configs"
 {{- if .Broker}}
 	"{{.Name}}/internal/adapters/brokers/{{.Broker}}"
 	"{{.Name}}/internal/adapters/events"
 {{- end}}
-{{- if .Database}}
+{{- if or .Database .Broker}}
 	"{{.Name}}/internal/adapters/handlers/health"
 {{- end}}
-	"{{.Name}}/internal/adapters/handlers/{{.Platform}}"
-	"{{.Name}}/internal/adapters/loggers/{{.Logger}}"
+	"{{.Name}}/internal/adapters/handlers/{{.Handlers}}"
+	"{{.Name}}/internal/adapters/loggers/slog"
 	"{{.Name}}/internal/adapters/repositories/{{if .Database}}{{.Database}}{{else}}memory{{end}}"
 	"{{.Name}}/internal/core/shared"
 	"{{.Name}}/internal/core/user/services"
+{{- if and .Broker .Observability}}
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
+{{- end}}
 )
 
-func init() {
-	configs.LoadEnv()
-}
-
 func main() {
-	logger := {{.Logger}}.New()
+	logger := slog.New()
 	if err := run(logger); err != nil {
 		logger.Fatal(err)
 	}
 }
 
-// run wires the app and serves until SIGINT/SIGTERM{{if .Broker}} or until the event
-// consumer fails{{end}}. It returns instead of exiting, so the deferred Close calls run.
 func run(logger shared.Logger) error {
+	cfg, err := configs.Load()
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 {{- if .Database}}
 
-	db, err := {{.Database}}.New()
+	db, err := {{.Database}}.New(cfg.Database)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
 {{- else}}
 
-	// No -d: an in-memory store, lost on restart.
 	db := memory.New()
 {{- end}}
 {{- if .Broker}}
 
-	broker, err := {{.Broker}}.New()
+	broker, err := {{.Broker}}.New(cfg.Broker)
 	if err != nil {
 		return err
 	}
@@ -67,9 +70,6 @@ func run(logger shared.Logger) error {
 
 	service := services.NewUserService(db).WithPublisher(events.NewPublisher(broker))
 
-	// The consumer runs alongside the HTTP server. If it fails, cancelling ctx
-	// drains the server and run returns the error, so the process exits 1 and
-	// its supervisor restarts it, rather than serving with a dead consumer.
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var wg sync.WaitGroup
@@ -83,10 +83,9 @@ func run(logger shared.Logger) error {
 	service := services.NewUserService(db)
 {{- end}}
 
-	serveErr := server.Serve(ctx, {{.Platform}}.{{if eq .Platform "graphql"}}NewHandler{{else}}NewRouter{{end}}(service, logger), logger{{if .Database}}, health.Check{Name: "database", Probe: db.Ping}{{end}})
+	serveErr := server.Serve(ctx, cfg, {{.Handlers}}.{{if .IsGraphQL}}NewHandler{{else if .IsGRPC}}NewUserService{{else}}NewRouter{{end}}(service, logger{{if .IsGraphQL}}, cfg.HTTP.GraphQLIntrospection{{end}}), logger{{if .Database}}, health.Check{Name: "database", Probe: db.Ping}{{end}}{{if .Broker}}, health.Check{Name: "broker", Probe: broker.Ping}{{end}})
 {{- if .Broker}}
 
-	// Stop the consumer and let it finish the message in hand.
 	cancel(nil)
 	wg.Wait()
 	if cause := context.Cause(ctx); serveErr == nil && !errors.Is(cause, context.Canceled) {
@@ -97,17 +96,21 @@ func run(logger shared.Logger) error {
 }
 {{- if .Broker}}
 
-// handleEvent logs each event the service consumes: its type, id and size, never
-// the payload, which carries a user's name. A message that isn't an event is
-// logged and dropped, since retrying can't fix it.
 func handleEvent(logger shared.Logger) func(context.Context, []byte) error {
-	return func(_ context.Context, body []byte) error {
+{{- if .Observability}}
+	tracer := otel.Tracer("{{.Name}}")
+{{- end}}
+	return func(ctx context.Context, body []byte) error {
 		envelope, err := events.Decode(body)
 		if err != nil {
-			logger.Error("dropping malformed event", "error", err, "bytes", len(body))
-			return nil
+			logger.Error(ctx, "dead-lettering malformed event", "error", err, "bytes", len(body))
+			return events.Permanent(err)
 		}
-		logger.Info("event received", "type", envelope.Type, "id", envelope.ID, "bytes", len(body))
+{{- if .Observability}}
+		ctx, span := tracer.Start(envelope.Context(ctx), "message.process", trace.WithSpanKind(trace.SpanKindConsumer))
+		defer span.End()
+{{- end}}
+		logger.Info(ctx, "event received", "type", envelope.Type, "id", envelope.ID, "bytes", len(body))
 		return nil
 	}
 }

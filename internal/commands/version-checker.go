@@ -16,27 +16,17 @@ import (
 	"unicode/utf8"
 )
 
-// latestURL is GitHub's record of the newest published release: a release that
-// is neither a draft nor a prerelease, which is what installScript installs.
 const latestURL = "https://api.github.com/repos/bezmoradi/gopamin/releases/latest"
 
-// installScript is the release's one-command installer; it always installs the
-// newest published release.
 const installScript = "https://github.com/bezmoradi/gopamin/releases/latest/download/install.sh"
 
-// updateWait bounds the whole update check, so it never holds up `gopamin new`.
 const updateWait = 3 * time.Second
 
-// updateHint tells how to update to latest: the install script, pointed at the
-// folder this gopamin runs from, or `go install` for those who installed with Go.
 func updateHint(latest string) string {
 	return fmt.Sprintf("\nGopamin %v is available (you have %v). To update:\n  curl -fsSL %v | %vsh\nOr, with Go: go install github.com/bezmoradi/gopamin@%v\nSet GOPAMIN_NO_UPDATE_CHECK=1 to stop this check.\n\n",
 		latest, VERSION, installScript, installDirPrefix(), latest)
 }
 
-// installDirPrefix returns "GOPAMIN_INSTALL_DIR='<folder>' " for the folder of
-// the running gopamin, symlinks resolved and single-quoted for sh, or "" when
-// that folder can't be found or holds a character a terminal could misshow.
 func installDirPrefix() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -53,17 +43,10 @@ func installDirPrefix() string {
 	return "GOPAMIN_INSTALL_DIR='" + strings.ReplaceAll(dir, "'", `'\''`) + "' "
 }
 
-// unsafeRune reports control and invisible formatting characters, such as
-// bidirectional overrides, that would hide what a printed command does.
 func unsafeRune(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
 }
 
-// newerVersion returns the latest published release's tag when it is newer
-// than VERSION, and "" otherwise. It is advisory: a network failure, a timeout, a
-// non-200 answer, a draft or prerelease, or a tag that isn't vMAJOR.MINOR.PATCH
-// returns "" within updateWait, so it never blocks a command. Setting
-// GOPAMIN_NO_UPDATE_CHECK, CI or GITHUB_ACTIONS turns it off.
 func newerVersion() string {
 	for _, env := range []string{"GOPAMIN_NO_UPDATE_CHECK", "CI", "GITHUB_ACTIONS"} {
 		if os.Getenv(env) != "" {
@@ -103,8 +86,6 @@ func newerVersion() string {
 	return info.TagName
 }
 
-// isNewer reports whether version a is newer than b, both vMAJOR.MINOR.PATCH. A
-// version it can't parse, such as a pre-release, is never newer.
 func isNewer(a, b string) bool {
 	versionA, okA := parseVersion(a)
 	versionB, okB := parseVersion(b)

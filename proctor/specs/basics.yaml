@@ -35,7 +35,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           matches:
-            $.stdout_text: '(?s)Create a new project\n\nUsage:\n  gopamin new \[flags\]\n\nExamples:\n.*\n\nFlags:\n  -a, --auth string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -b, --broker string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -c, --ci string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -d, --database string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -f, --framework string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -h, --help +help for new\n  -l, --logger string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -n, --name string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -o, --observability string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -s, --openapi string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -t, --type string +\S[^\n]*\n(?: {31}[^\n]*\n)*'
+            $.stdout_text: '(?s)Create a new project\n\nUsage:\n  gopamin new \[flags\]\n\nExamples:\n.*\n\nFlags:\n  -p, --api-style string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -a, --auth string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -b, --broker string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -c, --ci string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -d, --database string +\S[^\n]*\n(?: {31}[^\n]*\n)*      --dir string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -h, --help +help for new\n  -n, --name string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -o, --observability string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -s, --openapi string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -t, --type string +\S[^\n]*\n(?: {31}[^\n]*\n)*'
 
   - id: bas-004
     name: gopamin new writes a hello-world project with its module, entry point, architecture lint, Makefile and AGENTS.md, and no Dockerfile
@@ -43,7 +43,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: [-n, "hello-${run.id}", -t, hello-world, -l, slog] }
+        with: { command: new, args: [-n, "hello-${run.id}", -t, hello-world] }
         expect:
           equal: { $.exit_code: 0, $.timed_out: false }
           contains: { $.stdout_text: "hello-${run.id} project has been successfully created." }
@@ -60,21 +60,23 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
           present:
             - "$.stdout_json.files['go.mod']"
-            - "$.stdout_json.files['go.sum']"
-            - "$.stdout_json.files['cmd/main.go']"
             - "$.stdout_json.files['.go-arch-lint.yml']"
             - "$.stdout_json.files.Makefile"
             - "$.stdout_json.files['AGENTS.md']"
           absent:
+            - "$.stdout_json.files['go.sum']"
             - "$.stdout_json.files.Dockerfile"
             - "$.stdout_json.files['docker-compose.yml']"
+          contains:
+            $.stdout_text:
+              - '"cmd/hello-${run.id}/main.go":"file"'
       - id: go-mod
         do: cli.run
         with: { command: read, args: ["hello-${run.id}", go.mod] }
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: "module hello-${run.id}\n\ngo 1.27.3\n\nrequire github.com/joho/godotenv v1.5.1\n"
+            $.stdout_text: "module hello-${run.id}\n\ngo 1.27.5\n"
     cleanup:
       - id: remove
         do: cli.run
