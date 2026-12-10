@@ -1,40 +1,24 @@
 ## Web App Guide
 
 {{if not .Database -}}
-This project was created **without a database**, so it uses an in-memory repository (`internal/adapters/repositories/memory`) (wired in `cmd/main.go`). Data is **not durable** — it resets on restart. Add a database with `gopamin new … -d <database>` for persistence.
+This project was created **without a database**, so it uses an in-memory repository (`internal/adapters/repositories/memory`) (wired in `cmd/{{.Binary}}/main.go`). Data is **not durable** — it resets on restart. Add a database with `gopamin new … -d <database>` for persistence.
 
 {{end -}}
 This is a **server-rendered HTML app** (not a JSON API). Visit `http://localhost:8080/users` in a browser to see the user list page (the port is `PORT` in `.env`, default `8080`). The list is **paginated**: when there are more users than fit on a page, a **"Next page →"** link appears carrying an opaque `?cursor=…` for the following page.
 
-The pages are **read-only** for now: there are no forms. Add, change and delete users with the requests below.
+The list page has a form to add a user, and each user's page has forms to rename and delete it. Each form posts and then redirects (`303 See Other`) to the page that shows the result; an invalid name or a missing user renders an error page. Forms from another site are refused (cross-origin protection), so the pages need no CSRF token.
 
-### Add A New User
-
-```text
-curl --location 'http://localhost:8080/users' \
---header 'Content-Type: application/x-www-form-urlencoded' \
---data-urlencode 'name=John Doe'
-```
-
-Reload `http://localhost:8080/users` to see the new user on the page.
-
-### Update An Existing User
+Scripts can send the same form posts:
 
 ```text
-curl --location --request PUT 'http://localhost:8080/users/<USER_ID>' \
---header 'Content-Type: application/x-www-form-urlencoded' \
---data-urlencode 'name=Jane Doe'
-```
-
-### Delete An Existing User
-
-```text
-curl --location --request DELETE 'http://localhost:8080/users/<USER_ID>'
+curl --location 'http://localhost:8080/users' --data-urlencode 'name=John Doe'
+curl --location 'http://localhost:8080/users/<USER_ID>/rename' --data-urlencode 'name=Jane Doe'
+curl --location --data '' 'http://localhost:8080/users/<USER_ID>/delete'
 ```
 {{if .Broker}}
 ### Events
 
-Each create, update and delete publishes an event to the **{{.Broker}}** {{if eq .Broker "kafka"}}topic{{else if eq .Broker "rabbitmq"}}queue{{else}}channel{{end}} `{{.Slug}}-users`, and a consumer loop runs alongside the HTTP server logging each event's type and id. See the "Broker workflow" section of `AGENTS.md` for the event format and delivery guarantees.
+Each create, update and delete publishes an event to the **{{.Broker}}** {{if eq .Broker "kafka"}}topic{{else if eq .Broker "rabbitmq"}}exchange{{else}}stream{{end}} `{{.Slug}}-users`, and a consumer loop runs alongside the HTTP server logging each event's type and id. See the "Events" section of `AGENTS.md` for the event format and delivery guarantees.
 
 **{{.Broker}} runs in a container**: start it with `make docker-up` before `make run`, or the app cannot reach the broker. `make docker-down` stops it (`make docker-down-rm-vol` also drops the volume).
 {{end}}{{if .Observability}}

@@ -1,0 +1,107 @@
+package rest
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"{{.Name}}/internal/adapters/api"
+	"{{.Name}}/internal/core/shared"
+	"{{.Name}}/internal/core/user/domain"
+	"{{.Name}}/internal/core/user/ports"
+)
+
+type router struct {
+	engine       *http.ServeMux
+	globalPrefix string
+	service      ports.UserServiceInterface
+	logger       shared.Logger
+}
+
+func NewRouter(service ports.UserServiceInterface, logger shared.Logger) http.Handler {
+	r := &router{
+		engine:       http.NewServeMux(),
+		globalPrefix: "/api/v1",
+		service:      service,
+		logger:       logger,
+	}
+	r.registerUserRoutes()
+	return unmatched(r.engine)
+}
+
+func writeUnmatched(w http.ResponseWriter, status int) {
+	label := api.NotFoundError
+	if status == http.StatusMethodNotAllowed {
+		label = api.MethodNotAllowed
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(api.Response{Error: label})
+}
+
+func (router router) fail(w http.ResponseWriter, r *http.Request, operation string, err error) {
+	switch {
+	case domain.IsValidationError(err):
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(api.Response{Message: err.Error(), Error: api.ValidationFailure})
+	case errors.Is(err, domain.ErrUserNotFound):
+		w.WriteHeader(http.StatusNotFound)
+		_ = json.NewEncoder(w).Encode(api.Response{Error: api.NotFoundError})
+	case errors.Is(err, domain.ErrInvalidCursor):
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(api.Response{Error: api.InvalidCursor})
+	default:
+		router.logger.Error(r.Context(), operation+" failed", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(api.Response{Error: failureLabel(err)})
+	}
+}
+
+func failureLabel(err error) api.ErrorMessageType {
+{{- if .PublishesEvents}}
+	if errors.Is(err, domain.ErrEventPublishFailed) {
+		return api.EventPublishFailure
+	}
+
+{{- end}}
+	return api.DatabaseOperationFailure
+}
+
+func (router router) registerUserRoutes() {
+	prefix := router.globalPrefix + "/users"
+
+	router.engine.HandleFunc(fmt.Sprintf("GET %v", prefix), router.IndexHandler)
+	router.engine.HandleFunc(fmt.Sprintf("GET %v/{id}", prefix), router.ShowUserHandler)
+	router.engine.HandleFunc(fmt.Sprintf("POST %v", prefix), router.CreateUserHandler)
+	router.engine.HandleFunc(fmt.Sprintf("PUT %v/{id}", prefix), router.UpdateUserHandler)
+	router.engine.HandleFunc(fmt.Sprintf("DELETE %v/{id}", prefix), router.DeleteUserHandler)
+}
+
+func pathID(r *http.Request) string {
+	return r.PathValue("id")
+}
+
+func unmatched(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler, pattern := mux.Handler(r)
+		if pattern != "" {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		status := &statusOnly{header: w.Header(), code: http.StatusNotFound}
+		handler.ServeHTTP(status, r)
+		writeUnmatched(w, status.code)
+	})
+}
+
+type statusOnly struct {
+	header http.Header
+	code   int
+}
+
+func (s *statusOnly) Header() http.Header { return s.header }
+
+func (s *statusOnly) Write(b []byte) (int, error) { return len(b), nil }
+
+func (s *statusOnly) WriteHeader(code int) { s.code = code }

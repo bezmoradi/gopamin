@@ -13,7 +13,7 @@ sha256_darwin_arm64='@SHA256_DARWIN_ARM64@'
 repo=bezmoradi/gopamin
 latest="https://github.com/$repo/releases/latest/download/install.sh"
 base="https://github.com/$repo/releases/download/v$version"
-go_needed=1.27.3
+go_needed=1.27.5
 go_switching=1.21.0
 LC_ALL=C
 export LC_ALL

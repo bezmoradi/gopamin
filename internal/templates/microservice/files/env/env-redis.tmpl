@@ -2,6 +2,8 @@
 REDIS_HOST=localhost
 REDIS_PORT=6379
 REDIS_PASSWORD={{.Secrets.BrokerPassword}}
-REDIS_CHANNEL={{.Slug}}-users
+# Events go to this stream; each service reads it through its own consumer group, so every service gets every event.
+REDIS_STREAM={{.Slug}}-users
+REDIS_GROUP={{.Slug}}
 # true for a server that requires TLS (most managed Redis); the local container is plain TCP.
 REDIS_TLS=false

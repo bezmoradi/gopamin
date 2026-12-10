@@ -1,37 +1,35 @@
 package scaffolder
 
-// apiRecipe captures what varies between API platforms: the README section, the
-// platform-specific files, and the modules to fetch.
 type apiRecipe struct {
 	readme   string
 	files    []string
 	packages []string
 }
 
-func restAPIRecipe(routes, users string, packages []string) apiRecipe {
-	return apiRecipe{
-		readme:   "api-readme",
-		files:    []string{routes, users, "api-errors", "api-response", "api-user"},
-		packages: packages,
-	}
-}
-
 var apiRecipes = map[string]apiRecipe{
-	"echo":       restAPIRecipe("api-echo-routes", "api-echo-users", []string{"github.com/labstack/echo/v5"}),
-	"chi":        restAPIRecipe("api-chi-routes", "api-chi-users", []string{"github.com/go-chi/chi/v5"}),
-	"gin":        restAPIRecipe("api-gin-routes", "api-gin-users", []string{"github.com/gin-gonic/gin"}),
-	"httprouter": restAPIRecipe("api-httprouter-routes", "api-httprouter-users", []string{"github.com/julienschmidt/httprouter"}),
-	"gorilla":    restAPIRecipe("api-gorilla-routes", "api-gorilla-users", []string{"github.com/gorilla/mux"}),
-	"http":       restAPIRecipe("api-http-routes", "api-http-users", nil),
+	"rest": {
+		readme: "api-readme",
+		files:  []string{"api-rest-routes", "api-rest-users", "api-errors", "api-response", "api-user"},
+	},
 	"graphql": {
 		readme:   "graphql-readme",
-		files:    []string{"graphql-schema"},
-		packages: []string{"github.com/graphql-go/graphql"},
+		files:    []string{"graphql-schema", "graphql-sdl"},
+		packages: []string{"github.com/graph-gophers/graphql-go"},
+	},
+	"grpc": {
+		readme: "grpc-readme",
+		files:  []string{"grpc-handler", "grpc-proto", "grpc-pb", "grpc-connect", "buf-yaml", "buf-gen-yaml"},
+		packages: []string{
+			"connectrpc.com/connect/v2",
+			"connectrpc.com/grpchealth/v2",
+			"connectrpc.com/grpcreflect/v2",
+			"google.golang.org/protobuf",
+		},
 	},
 }
 
 func buildAPI(g *generator) {
-	recipe := apiRecipes[g.p.Platform]
+	recipe := apiRecipes[g.p.APIStyle]
 	g.env = append(g.env, "api-env")
 	g.readme = append(g.readme, recipe.readme)
 

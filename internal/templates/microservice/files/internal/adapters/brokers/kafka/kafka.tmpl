@@ -1,85 +1,78 @@
-// Package kafka publishes to and consumes from one Kafka topic.
 package kafka
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"strconv"
 	"time"
+
+	"{{.Name}}/configs"
 
 	"github.com/segmentio/kafka-go"
 )
 
 const (
-	// connectTimeout bounds each dial, so an unreachable broker stops the app
-	// within seconds.
 	connectTimeout = 5 * time.Second
-	// publishTimeout bounds one publish. When it expires the caller gets an
-	// error, but the message can still be delivered afterwards: kafka-go keeps
-	// the batch in flight. A failed publish is "maybe sent", not "not sent".
 	publishTimeout = 2 * time.Second
-	// handlerTimeout bounds one attempt at processing a message.
 	handlerTimeout = 30 * time.Second
-	// minBackoff and maxBackoff bound the wait between attempts at a message
-	// whose handler failed.
-	minBackoff = 500 * time.Millisecond
-	maxBackoff = 30 * time.Second
+	minBackoff     = 500 * time.Millisecond
+	maxBackoff     = 30 * time.Second
 )
 
-// Broker publishes to KAFKA_TOPIC and consumes it as a member of the consumer
-// group KAFKA_GROUP_ID.
 type Broker struct {
-	writer *kafka.Writer
-	reader *kafka.Reader
+	address string
+	dialer  *kafka.Dialer
+	writer  *kafka.Writer
+	dead    *kafka.Writer
+	reader  *kafka.Reader
 }
 
-// New reads KAFKA_BROKER, KAFKA_TOPIC and KAFKA_GROUP_ID and creates the topic
-// if it doesn't exist.
-func New() (*Broker, error) {
-	broker := os.Getenv("KAFKA_BROKER")
-	topic := os.Getenv("KAFKA_TOPIC")
-	group := os.Getenv("KAFKA_GROUP_ID")
-	if broker == "" || topic == "" || group == "" {
-		return nil, errors.New("KAFKA_BROKER, KAFKA_TOPIC and KAFKA_GROUP_ID must all be set")
+func New(cfg configs.Broker) (*Broker, error) {
+	broker, topic, group := cfg.Address, cfg.Topic, cfg.GroupID
+	deadTopic := topic + "-dlq"
+
+	dialer := &kafka.Dialer{Timeout: connectTimeout}
+	transport := &kafka.Transport{DialTimeout: connectTimeout}
+	if cfg.TLS {
+		host, _, err := net.SplitHostPort(broker)
+		if err != nil {
+			return nil, fmt.Errorf("KAFKA_BROKER: %w", err)
+		}
+		dialer.TLS = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: host}
+		transport.TLS = dialer.TLS
 	}
 
-	// Create the topic up front so a fresh broker doesn't answer the first
-	// produce or consume with "Unknown Topic Or Partition".
-	if err := ensureTopic(broker, topic); err != nil {
+	if err := ensureTopics(dialer, broker, topic, deadTopic); err != nil {
 		return nil, fmt.Errorf("cannot reach Kafka: %w", err)
 	}
 
-	writer := &kafka.Writer{
-		Addr:     kafka.TCP(broker),
-		Topic:    topic,
-		Balancer: &kafka.Hash{},
-		// Wait for every in-sync replica: a publish that returns nil is stored,
-		// and one the broker rejects returns an error.
-		RequiredAcks: kafka.RequireAll,
-		// Send within 10 ms rather than waiting up to a second to fill a batch.
-		BatchTimeout: 10 * time.Millisecond,
+	writer := func(topic string) *kafka.Writer {
+		return &kafka.Writer{
+			Addr:         kafka.TCP(broker),
+			Topic:        topic,
+			Balancer:     &kafka.Hash{},
+			RequiredAcks: kafka.RequireAll,
+			BatchTimeout: 10 * time.Millisecond,
+			Transport:    transport,
+		}
 	}
 
 	reader := kafka.NewReader(kafka.ReaderConfig{
-		Brokers: []string{broker},
-		Topic:   topic,
-		// The group stores how far it has read: a restart resumes after the last
-		// committed message instead of replaying the topic, and replicas split
-		// the partitions instead of each reading everything.
-		GroupID: group,
-		// Hand over a message as soon as one arrives.
+		Brokers:  []string{broker},
+		Topic:    topic,
+		GroupID:  group,
+		Dialer:   dialer,
 		MinBytes: 1,
 		MaxBytes: 10e6,
 	})
 
-	return &Broker{writer: writer, reader: reader}, nil
+	return &Broker{address: broker, dialer: dialer, writer: writer(topic), dead: writer(deadTopic), reader: reader}, nil
 }
 
-func ensureTopic(broker string, topic string) error {
-	dialer := &kafka.Dialer{Timeout: connectTimeout}
+func ensureTopics(dialer *kafka.Dialer, broker string, topics ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
 
@@ -100,31 +93,41 @@ func ensureTopic(broker string, topic string) error {
 	}
 	defer func() { _ = controllerConn.Close() }()
 
-	err = controllerConn.CreateTopics(kafka.TopicConfig{
-		Topic:             topic,
-		NumPartitions:     1,
-		ReplicationFactor: 1,
-	})
-	if err != nil && !errors.Is(err, kafka.TopicAlreadyExists) {
-		return err
+	for _, topic := range topics {
+		err = controllerConn.CreateTopics(kafka.TopicConfig{
+			Topic:             topic,
+			NumPartitions:     1,
+			ReplicationFactor: 1,
+		})
+		if err != nil && !errors.Is(err, kafka.TopicAlreadyExists) {
+			return err
+		}
 	}
 
 	return nil
 }
 
-// Produce publishes body and waits for every in-sync replica to store it.
+func (b *Broker) Ping(ctx context.Context) error {
+	conn, err := b.dialer.DialContext(ctx, "tcp", b.address)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	if deadline, ok := ctx.Deadline(); ok {
+		if err := conn.SetDeadline(deadline); err != nil {
+			return err
+		}
+	}
+	_, err = conn.Brokers()
+	return err
+}
+
 func (b *Broker) Produce(ctx context.Context, body []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 	return b.writer.WriteMessages(ctx, kafka.Message{Value: body})
 }
 
-// Consume hands each message to handler and commits it only after handler
-// returns nil, so a message whose processing didn't finish is delivered again
-// (at least once). A failing handler is retried with backoff; there is no
-// dead-letter topic, so a handler should return nil for a message it can never
-// process. Consume returns nil when ctx ends, leaving the current message
-// uncommitted, and an error if Kafka fails.
 func (b *Broker) Consume(ctx context.Context, handler func(context.Context, []byte) error) error {
 	for {
 		message, err := b.reader.FetchMessage(ctx)
@@ -135,12 +138,16 @@ func (b *Broker) Consume(ctx context.Context, handler func(context.Context, []by
 			return err
 		}
 
-		if !process(ctx, message.Value, handler) {
+		result, cause := process(ctx, message.Value, handler)
+		switch result {
+		case stopped:
 			return nil
+		case deadLettered:
+			if err := b.deadLetter(ctx, message, cause); err != nil {
+				return err
+			}
 		}
 
-		// The message is processed: commit even if shutdown has begun, so it
-		// isn't delivered again.
 		commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectTimeout)
 		err = b.reader.CommitMessages(commitCtx, message)
 		cancel()
@@ -150,30 +157,58 @@ func (b *Broker) Consume(ctx context.Context, handler func(context.Context, []by
 	}
 }
 
-// process runs handler until it succeeds, waiting longer after each failure.
-// Each attempt gets its own timeout and isn't cancelled by ctx, so shutdown
-// never interrupts a write halfway; it only stops further attempts. process
-// reports false if ctx ended before handler succeeded.
-func process(ctx context.Context, body []byte, handler func(context.Context, []byte) error) bool {
+func (b *Broker) deadLetter(ctx context.Context, message kafka.Message, cause error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
+	defer cancel()
+	err := b.dead.WriteMessages(ctx, kafka.Message{
+		Key:   message.Key,
+		Value: message.Value,
+		Headers: []kafka.Header{
+			{Key: "error", Value: []byte(cause.Error())},
+			{Key: "source-offset", Value: []byte(strconv.FormatInt(message.Offset, 10))},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("dead-letter the message: %w", err)
+	}
+	return nil
+}
+
+type outcome int
+
+const (
+	handled outcome = iota
+	deadLettered
+	stopped
+)
+
+func process(ctx context.Context, body []byte, handler func(context.Context, []byte) error) (outcome, error) {
 	backoff := minBackoff
 	for {
 		attemptCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handlerTimeout)
 		err := handler(attemptCtx, body)
 		cancel()
 		if err == nil {
-			return true
+			return handled, nil
+		}
+		if permanent(err) {
+			return deadLettered, err
 		}
 
 		select {
 		case <-ctx.Done():
-			return false
+			return stopped, nil
 		case <-time.After(backoff):
 		}
 		backoff = min(2*backoff, maxBackoff)
 	}
 }
 
-// Close leaves the consumer group and flushes pending writes.
+func permanent(err error) bool {
+	var marked interface{ Permanent() bool }
+	return errors.As(err, &marked) && marked.Permanent()
+}
+
 func (b *Broker) Close() error {
-	return errors.Join(b.reader.Close(), b.writer.Close())
+	return errors.Join(b.reader.Close(), b.writer.Close(), b.dead.Close())
 }

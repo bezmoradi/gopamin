@@ -1,3 +1,6 @@
-# Cassandra
+# Cassandra. The app reads CASSANDRA_URL and CASSANDRA_TLS; CASSANDRA_PORT configures the compose
+# container.
+CASSANDRA_URL=cassandra://127.0.0.1:9042
 CASSANDRA_PORT=9042
-CASSANDRA_HOST=127.0.0.1
+# true for a cluster that requires TLS (most managed Cassandra); the local container is plain TCP.
+CASSANDRA_TLS=false

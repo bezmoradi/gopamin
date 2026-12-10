@@ -1,10 +1,6 @@
 .DS_Store
 .claude/*
-# The shared settings, which turn on Proctor's Claude Code plugin.
 !.claude/settings.json
-# Personal Claude Code instructions; CLAUDE.md is the shared one.
 CLAUDE.local.md
-# The binary `go build -o gopamin` writes at the repo root.
 /gopamin
-# What scripts/release.sh writes by default.
 /dist/

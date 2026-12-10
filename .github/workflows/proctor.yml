@@ -18,9 +18,9 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 env:
-  PROCTOR_SERIES: "0.10"
+  PROCTOR_SERIES: "0.14"
   OWNER: bezmoradi
-  SANDBOX_BASE_IMAGE: docker.io/library/buildpack-deps:noble@sha256:924bf5a2e44d8ad64669df739cc3a7d331dfb0a5b41815f0ca71a4819a503e8a
+  SANDBOX_BASE_IMAGE: docker.io/library/buildpack-deps:resolute@sha256:ccc22d6d902960f8ce4c118f62c63e85cd8ea58203f9726aadb312abef6699dc
 
 jobs:
   approval:
@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@caacb8423cd82d7da054ef8c11df8493974104e6
+        uses: bezmoradi/proctor/actions/setup-proctor@32a856b127887e0e2c80f8c1b126bcbb51efa214 # v0.14.1
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Count the protected changes and decide whether the owner approved them, running nothing from the commits
@@ -126,7 +126,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@caacb8423cd82d7da054ef8c11df8493974104e6
+        uses: bezmoradi/proctor/actions/setup-proctor@32a856b127887e0e2c80f8c1b126bcbb51efa214 # v0.14.1
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -166,7 +166,7 @@ jobs:
           if [ -n "$APPROVED_HEAD" ]; then
             set -- --approved-head "$APPROVED_HEAD"
           fi
-          "$PROCTOR_BIN/proctor" run --authoritative --github-event --base-environment --config proctor/proctor.yaml --no-progress \
+          "$PROCTOR_BIN/proctor" run --authoritative --github-event --config proctor/proctor.yaml --no-progress \
             --environment-var "GOPAMIN_CI_SUBJECT=$RUNNER_TEMP/gopamin-subject" --environment-var SANDBOX_BASE_IMAGE \
             --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"
       - name: Upload the report
@@ -194,7 +194,7 @@ jobs:
           path: ${{ runner.temp }}/report
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@caacb8423cd82d7da054ef8c11df8493974104e6
+        uses: bezmoradi/proctor/actions/setup-proctor@32a856b127887e0e2c80f8c1b126bcbb51efa214 # v0.14.1
         with:
           version: ${{ needs.verify.outputs.proctor-version || env.PROCTOR_SERIES }}
       - name: Every job succeeded and the report is a passing authoritative run of this commit

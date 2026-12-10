@@ -7,8 +7,8 @@ specifications:
     path: specs/validation.yaml
   - id: generate-types
     path: specs/generate-types.yaml
-  - id: generate-frameworks
-    path: specs/generate-frameworks.yaml
+  - id: generate-styles
+    path: specs/generate-styles.yaml
   - id: generate-data
     path: specs/generate-data.yaml
   - id: generate-options

@@ -22,5 +22,8 @@ if PATH="$GOPAMIN_GOROOT/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$GOPAMIN_GOMOD
 	rm -rf "shape$n"
 	echo "$n $* ok"
 else
+	# A run that succeeded but printed a warning leaves its folder; drop it so a
+	# retry in this folder can generate the shape again. The log stays.
+	rm -rf "shape$n"
 	echo "$n $* failed, see $dir/shape$n.log"
 fi

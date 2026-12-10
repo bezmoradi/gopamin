@@ -1,35 +1,41 @@
 # Flags
 
-`gopamin new` creates a project in a new folder in the current directory:
+`gopamin new` creates a project in a new folder in the current directory, or in the folder `--dir` names:
 
 ```sh
-gopamin new -n <name> -t <type> [-f <framework>] [-b <broker>] [-d <database>] -l <logger> [-c <ci>] [-o otel] [-a jwt] [-s swagger]
+gopamin new -n <name> -t <type> [-p <api-style>] [-b <broker>] [-d <database>] [-c <ci>] [-o otel] [-a jwt] [-s swagger] [--dir <folder>]
 ```
 
-The type (`-t`) picks the project's main interface: HTML pages, JSON or GraphQL, or messages from a broker. A framework (`-f`), a broker (`-b`) and a database (`-d`) attach to it, and a CI pipeline (`-c`), observability (`-o`), authentication (`-a`) and API documentation (`-s`) can be added on top. Any framework works with any broker or none, any database or none, and any logger.
+The type (`-t`) picks the project's main interface: HTML pages, JSON, GraphQL or gRPC, or messages from a broker. Every HTTP project runs on Go's standard `net/http`; an `api` picks REST, GraphQL or gRPC with `-p`. A broker (`-b`) and a database (`-d`) attach to it, and a CI pipeline (`-c`), observability (`-o`), authentication (`-a`) and API documentation (`-s`) can be added on top. Every API style works with any broker or none, and any database or none. Every project but a `hello-world` logs through `log/slog` behind a logger port.
 
 | Flag | What it sets | Required | Options |
 |------|--------------|----------|---------|
-| `-n`, `--name` | Project name, or a full module path | Always | Any string starting with a letter or digit; characters outside `A-Z a-z 0-9 . - _` are replaced with `-`. A module path such as `github.com/you/repo` sets the `go.mod` module as written; the folder name is lowercased. |
+| `-n`, `--name` | Project name, or a full module path | Always | Any string starting with a letter or digit; characters outside `A-Z a-z 0-9 . - _` are replaced with `-`. A module path such as `github.com/you/repo` sets the `go.mod` module as written. The project's folder and its entry point, `cmd/<name>/main.go`, are both named after the path's last element in lower case (the one before it for a `/v2`-style suffix), so `-n github.com/you/repo` creates `repo/` and `go build` and `go install` name the binary `repo`. |
 | `-t`, `--type` | The project's main interface | Always | `hello-world`, `web-app`, `api`, `worker` |
-| `-f`, `--framework` | HTTP framework | Required for `api` and `web-app`; refused for `hello-world` and `worker` | `echo`, `chi`, `gin`, `httprouter`, `gorilla`, `http`, and `graphql` for `api` only |
+| `-p`, `--api-style` | The API's style | Optional for `api` only (default `rest`) | `rest`: a JSON REST API, handlers in `internal/adapters/handlers/rest`; `graphql`: a GraphQL API (graph-gophers/graphql-go, schema-first), handlers in `internal/adapters/handlers/graphql`; `grpc`: a gRPC API served by ConnectRPC (`connectrpc.com/connect/v2`) that also speaks gRPC-Web and Connect's HTTP+JSON on the same port, schema in `proto/user/v1/user.proto`, generated code in `internal/adapters/proto`, handlers in `internal/adapters/handlers/grpc` |
 | `-b`, `--broker` | Message broker: publishes a versioned event on every write and runs a consumer loop | Required for `worker`; optional for `api` and `web-app`; refused for `hello-world` | `kafka`, `rabbitmq`, `redis` |
-| `-d`, `--database` | Database | Optional for every type | `mysql`, `mariadb`, `postgres`, `mongodb`, `cassandra`, `sqlite`, `dynamodb`, `badgerdb` |
-| `-l`, `--logger` | Logging library | Always | `log`, `slog`, `logrus`, `zap` |
-| `-c`, `--ci` | CI pipeline that builds, tests and runs `make lint` and `make arch-check` | Optional for every type | `github` (`.github/workflows/ci.yml`), `gitlab` (`.gitlab-ci.yml`) |
+| `-d`, `--database` | Database: one URL key in `.env` (`POSTGRES_URL`, `MYSQL_URL`, ...) that the app checks at startup | Optional for every type but `hello-world` | `mysql`, `postgres`, `mongodb`, `cassandra`, `sqlite`, `dynamodb` |
+| `-c`, `--ci` | CI pipeline that builds and runs `make lint` and `make arch-check` | Optional for every type | `github` (`.github/workflows/ci.yml`), `gitlab` (`.gitlab-ci.yml`) |
 | `-o`, `--observability` | Observability | Optional for every type but `hello-world` | `otel`: OpenTelemetry traces and Go runtime metrics, exported over OTLP to a collector |
-| `-a`, `--auth` | Authentication | Optional for `api` only | `jwt`: bearer-token middleware on every route and a demo `POST /login` that issues tokens (golang-jwt/v5, HS256 with the algorithm pinned) |
-| `-s`, `--openapi` | API documentation | Optional for REST `api` only, not `graphql` | `swagger`: a templated `openapi.yaml` and Swagger UI at `/swagger` (swaggest/swgui) |
+| `-a`, `--auth` | Authentication | Optional for `api` only | `jwt`: bearer-token middleware on every route (a Connect interceptor for `grpc`) and a demo `POST /login` that issues tokens (golang-jwt/v5, HS256 with the algorithm pinned) |
+| `-s`, `--openapi` | API documentation | Optional for REST `api` only, not `graphql` or `grpc` | `swagger`: a templated `openapi.yaml` and Swagger UI at `/swagger` (swaggest/swgui) |
+| `--dir` | The folder to generate into, in place of the one named after `-n` | Optional for every type | A folder that doesn't exist yet (its parent must), or an existing one that is empty apart from `.git`, such as `.` for an empty clone of your repository. With a `.git` already there, gopamin keeps it and skips `git init`. A symbolic link or a file is refused. If generation fails, gopamin deletes what it wrote, but never the existing folder or its `.git`. |
 
-`gopamin new` refuses an invalid value or combination, or a name whose folder already exists, with a one-line message and exit status 1, and writes nothing.
+`gopamin new` refuses an invalid value or combination, a name whose folder already exists, or a `--dir` folder that holds anything but `.git`, with a one-line message and exit status 1, and writes nothing.
 
 ## What the options produce
 
-- A `worker` has no HTTP server, so it takes no `-f`; it runs on the messages its broker delivers.
-- An `api` or `web-app` with `-b` is one binary that runs the HTTP server and a broker consumer side by side, and publishes an event on every write. An API that is also a worker is `-t api -f <framework> -b <broker>`.
-- Kafka and RabbitMQ deliver events at least once: a message is committed or acknowledged only after it is processed, and a worker with a database stores each event once. Redis pub/sub delivers at most once.
+- A `web-app`'s handlers are in `internal/adapters/handlers/web`.
+- A `grpc` API ships the generated `.pb.go` and `.connect.go` files, so it builds offline, plus `make generate`, which runs pinned `buf`, `protoc-gen-go` and `protoc-gen-connect-go` after the `.proto` changes. It serves the standard gRPC health service beside `/healthz` and `/readyz`, and server reflection when `GRPC_REFLECTION=true`.
+- A `worker` has no HTTP server; it runs on the messages its broker delivers.
+- An `api` or `web-app` with `-b` is one binary that runs the HTTP server and a broker consumer side by side, and publishes an event on every write. An API that is also a worker is `-t api -b <broker>`.
+- Every broker delivers events at least once: a message is committed or acknowledged only after it is processed, and a worker with a database stores each event once. A message that can never be processed goes to a dead-letter topic, queue or stream; other failures are retried until they succeed. Each service reads through its own consumer group (Kafka, Redis Streams) or its own queue bound to a fanout exchange (RabbitMQ), so every service gets every event.
+- Kafka, RabbitMQ, Redis and Cassandra each have a TLS switch in `.env` (`KAFKA_TLS`, ...), off for the local containers.
+- A `web-app`'s pages have forms to add, rename and delete users (post, then redirect).
+- Every `api`, `web-app` and `worker` gets a `.env` with its generated secrets, ignored by Git, and a committed `.env.example` with the same keys and placeholder values.
 - Redis is offered only as a broker (`-b redis`), not as a database.
-- With a containerized database, a broker or `-o otel`, the project gets one `docker-compose.yml` that runs all of them, and `make docker-up` and `make docker-down` targets. SQLite and BadgerDB are embedded, so they need no container. The compose services publish their ports on `127.0.0.1` only, and the passwords in `.env` are generated per project.
+- With a containerized database, a broker or `-o otel`, the project gets one `docker-compose.yml` that runs all of them, and `make docker-up` and `make docker-down` targets. SQLite is embedded, so it needs no container. The compose services publish their ports on `127.0.0.1` only, and the passwords in `.env` are generated per project.
 - Every `api`, `web-app` and `worker` ships a `Dockerfile` that builds a non-root distroless image; the project's `AGENTS.md` explains running it next to the compose services.
-- Every project ships a `.go-arch-lint.yml` and `make arch` and `make arch-check` targets, which fail when a package breaks the Clean Architecture dependency rule.
-- The options add up: one `api` can have a framework, a broker, a database, a logger, CI, observability, authentication and OpenAPI docs at once.
+- Every `api`, `web-app` and `worker` reads `.env` through `configs.Load()` at startup, which reports every missing or malformed key in one error before anything connects; adapters get their settings from it and never read the environment themselves.
+- Every project ships a `.go-arch-lint.yml`, a `make arch-check` target that fails when a package breaks the Clean Architecture dependency rule, and `make check`, which runs gofmt, vet, lint and `arch-check`. A `hello-world` is one `main.go`, so its config has only the `cmd` component.
+- The options add up: one `api` can have an API style, a broker, a database, CI, observability, authentication and OpenAPI docs at once.

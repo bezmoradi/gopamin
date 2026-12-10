@@ -2,7 +2,7 @@ project: gopamin
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.10"
+  proctor: "0.14"
 time_limits: { max_call: 180s }
 environment:
   prepare: env/prepare.sh

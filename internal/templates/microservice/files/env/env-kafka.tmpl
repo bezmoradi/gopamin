@@ -3,3 +3,5 @@ KAFKA_BROKER=localhost:9092
 KAFKA_PORT=9092
 KAFKA_TOPIC={{.Slug}}-users
 KAFKA_GROUP_ID={{.Slug}}
+# true for a cluster that requires TLS (most managed Kafka); the local container is plain TCP.
+KAFKA_TLS=false

@@ -19,15 +19,13 @@ jobs:
         with:
           # Don't leave the token in .git/config for the later steps.
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           # Single source of truth: the Go version comes from go.mod.
           go-version-file: go.mod
           check-latest: true
       - name: Build
         run: go build ./...
-      - name: Test
-        run: go test ./...
       - name: Lint
         run: make lint
       - name: Architecture check

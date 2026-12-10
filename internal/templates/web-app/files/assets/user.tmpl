@@ -8,12 +8,20 @@
     </head>
     <body>
         <main>
-            <p><a href="/users">&larr; All users</a></p>
+            <p><a href="/users"><span aria-hidden="true">&larr; </span>All users</a></p>
             <h1>{{`{{.Name}}`}}</h1>
             <dl>
                 <dt>ID</dt>
                 <dd><code>{{`{{.ID}}`}}</code></dd>
             </dl>
+            <form method="post" action="/users/{{`{{.ID}}`}}/rename" class="inline">
+                <label for="name">New name</label>
+                <input id="name" name="name" value="{{`{{.Name}}`}}" required autocomplete="off" />
+                <button type="submit">Rename</button>
+            </form>
+            <form method="post" action="/users/{{`{{.ID}}`}}/delete">
+                <button type="submit">Delete user</button>
+            </form>
         </main>
     </body>
 </html>

@@ -1,11 +1,11 @@
 scenarios:
   - id: gen-050
-    name: "a project with -c github holds .github/workflows/ci.yml and no .gitlab-ci.yml: a read-only workflow on pushes to main and pull requests whose one job checks out and sets up Go with actions pinned to a commit, then builds, tests, lints and checks the architecture"
+    name: "a project with -c github holds .github/workflows/ci.yml and no .gitlab-ci.yml: a read-only workflow on pushes to main and pull requests whose one job checks out and sets up Go with actions pinned to a commit, then builds, lints and checks the architecture"
     steps:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "ci-github-${run.id}", "-t", "hello-world", "-c", "github", "-l", "log"] }
+        with: { command: new, args: ["-n", "ci-github-${run.id}", "-t", "hello-world", "-c", "github"] }
         expect:
           equal:
             $.exit_code: 0
@@ -39,15 +39,14 @@ scenarios:
             $.stdout_json.jobs.verify.steps[0].with: { "persist-credentials": false }
             $.stdout_json.jobs.verify.steps[1].with: { "go-version-file": "go.mod", "check-latest": true }
             $.stdout_json.jobs.verify.steps[2]: { "name": "Build", "run": "go build ./..." }
-            $.stdout_json.jobs.verify.steps[3]: { "name": "Test", "run": "go test ./..." }
-            $.stdout_json.jobs.verify.steps[4]: { "name": "Lint", "run": "make lint" }
-            $.stdout_json.jobs.verify.steps[5]: { "name": "Architecture check", "run": "make arch-check" }
+            $.stdout_json.jobs.verify.steps[3]: { "name": "Lint", "run": "make lint" }
+            $.stdout_json.jobs.verify.steps[4]: { "name": "Architecture check", "run": "make arch-check" }
           keys:
             $.stdout_json: ["name", "on", "permissions", "jobs"]
             $.stdout_json.jobs: ["verify"]
             $.stdout_json.jobs.verify: ["runs-on", "steps"]
           length:
-            $.stdout_json.jobs.verify.steps: 6
+            $.stdout_json.jobs.verify.steps: 5
           matches:
             $.stdout_json.jobs.verify.steps[0].uses: "actions/checkout@[0-9a-f]{40}"
             $.stdout_json.jobs.verify.steps[1].uses: "actions/setup-go@[0-9a-f]{40}"
@@ -59,12 +58,12 @@ scenarios:
           equal: { $.exit_code: 0 }
 
   - id: gen-051
-    name: "a project with -c gitlab holds .gitlab-ci.yml and no GitHub workflow: one verify stage on the golang image of the generated Go version that builds, tests, lints and checks the architecture"
+    name: "a project with -c gitlab holds .gitlab-ci.yml and no GitHub workflow: one verify stage on the golang image of the generated Go version that builds, lints and checks the architecture"
     steps:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "ci-gitlab-${run.id}", "-t", "hello-world", "-c", "gitlab", "-l", "log"] }
+        with: { command: new, args: ["-n", "ci-gitlab-${run.id}", "-t", "hello-world", "-c", "gitlab"] }
         expect:
           equal:
             $.exit_code: 0
@@ -95,8 +94,8 @@ scenarios:
               stages: ["verify"]
               verify:
                 stage: "verify"
-                image: "golang:1.27.3"
-                script: ["go build ./...", "go test ./...", "make lint", "make arch-check"]
+                image: "golang:1.27.5"
+                script: ["go build ./...", "make lint", "make arch-check"]
     cleanup:
       - id: remove
         do: cli.run
@@ -110,7 +109,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "api-otel-${run.id}", "-t", "api", "-f", "http", "-o", "otel", "-l", "slog"] }
+        with: { command: new, args: ["-n", "api-otel-${run.id}", "-t", "api", "-o", "otel"] }
         expect:
           equal:
             $.exit_code: 0
@@ -141,17 +140,18 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "api-otel-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
-              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.72.0"
-              go.opentelemetry.io/otel: "v1.47.0"
-              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.47.0"
-              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.47.0"
-              go.opentelemetry.io/otel/sdk: "v1.47.0"
-              go.opentelemetry.io/otel/sdk/metric: "v1.47.0"
-              go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp: "v0.72.0"
+              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.73.0"
+              go.opentelemetry.io/otel: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.48.0"
+              go.opentelemetry.io/otel/sdk: "v1.48.0"
+              go.opentelemetry.io/otel/sdk/metric: "v1.48.0"
+              go.opentelemetry.io/otel/trace: "v1.48.0"
+              go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp: "v0.73.0"
       - id: arch-lint
         do: cli.run
         with: { command: generate-yaml, args: ["api-otel-${run.id}", ".go-arch-lint.yml"] }
@@ -169,7 +169,6 @@ scenarios:
                 - "repositories"
                 - "loggers"
                 - "configs"
-                - "tools"
                 - "handlers"
                 - "api-response"
                 - "observability"
@@ -187,7 +186,6 @@ scenarios:
               - "api-response"
               - "observability"
               - "configs"
-              - "tools"
               - "cmd"
       - id: compose
         do: cli.run
@@ -198,7 +196,7 @@ scenarios:
             $.stdout_json:
               services:
                 otel-collector:
-                  image: "otel/opentelemetry-collector-contrib:0.128.0"
+                  image: "otel/opentelemetry-collector-contrib:0.166.0"
                   command: ["--config=/etc/otel/config.yaml"]
                   volumes: ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
                   ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
@@ -250,13 +248,9 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.targets:
               - "run"
-              - "test"
-              - "test-cover"
-              - "fix"
-              - "fix-check"
               - "lint"
-              - "arch"
               - "arch-check"
+              - "check"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -267,7 +261,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 23, "unformatted": [] }
+            $.stdout_json: { "go_files": 18, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s
@@ -290,7 +284,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "wk-otel-${run.id}", "-t", "worker", "-b", "kafka", "-o", "otel", "-l", "slog"] }
+        with: { command: new, args: ["-n", "wk-otel-${run.id}", "-t", "worker", "-b", "kafka", "-o", "otel"] }
         expect:
           equal:
             $.exit_code: 0
@@ -312,10 +306,12 @@ scenarios:
             - "$.stdout_json.files['configs/otel-collector.yaml']"
             - "$.stdout_json.files['docker-compose.yml']"
           absent:
-            - "$.stdout_json.files['cmd/server/server.go']"
             - "$.stdout_json.files['internal/adapters/handlers/health/health.go']"
             - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
             - "$.stdout_json.files['internal/core/user/ports/event-publisher.interface.go']"
+          excludes:
+            $.stdout_text:
+              - '"cmd/wk-otel-${run.id}/server/server.go"'
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["wk-otel-${run.id}"] }
@@ -323,16 +319,17 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "wk-otel-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
-              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.72.0"
-              go.opentelemetry.io/otel: "v1.47.0"
-              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.47.0"
-              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.47.0"
-              go.opentelemetry.io/otel/sdk: "v1.47.0"
-              go.opentelemetry.io/otel/sdk/metric: "v1.47.0"
+              go.opentelemetry.io/contrib/instrumentation/runtime: "v0.73.0"
+              go.opentelemetry.io/otel: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc: "v1.48.0"
+              go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc: "v1.48.0"
+              go.opentelemetry.io/otel/sdk: "v1.48.0"
+              go.opentelemetry.io/otel/sdk/metric: "v1.48.0"
+              go.opentelemetry.io/otel/trace: "v1.48.0"
               github.com/segmentio/kafka-go: "v0.4.51"
       - id: arch-lint
         do: cli.run
@@ -345,7 +342,6 @@ scenarios:
                 - "shared"
                 - "loggers"
                 - "configs"
-                - "tools"
                 - "user-domain"
                 - "brokers"
                 - "events"
@@ -360,7 +356,6 @@ scenarios:
               - "events"
               - "observability"
               - "configs"
-              - "tools"
               - "cmd"
       - id: compose
         do: cli.run
@@ -368,7 +363,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            "$.stdout_json.services['kafka'].image": "apache/kafka:3.9.0"
+            "$.stdout_json.services['kafka'].image": "apache/kafka:4.4.0"
             "$.stdout_json.services['kafka'].healthcheck":
               test:
                 - "CMD-SHELL"
@@ -380,16 +375,16 @@ scenarios:
             "$.stdout_json.services['kafka'].environment.KAFKA_NODE_ID": 1
             "$.stdout_json.services['kafka'].environment.KAFKA_PROCESS_ROLES": "broker,controller"
             "$.stdout_json.services['kafka'].environment.KAFKA_CONTROLLER_QUORUM_VOTERS": "1@localhost:9093"
-            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENERS": "PLAINTEXT://:9092,CONTROLLER://:9093"
+            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENERS": "PLAINTEXT://:9092,DOCKER://:19092,CONTROLLER://:9093"
             "$.stdout_json.services['kafka'].environment.KAFKA_CONTROLLER_LISTENER_NAMES": "CONTROLLER"
-            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
+            "$.stdout_json.services['kafka'].environment.KAFKA_LISTENER_SECURITY_PROTOCOL_MAP": "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,DOCKER:PLAINTEXT"
             "$.stdout_json.services['kafka'].environment.KAFKA_INTER_BROKER_LISTENER_NAME": "PLAINTEXT"
             "$.stdout_json.services['kafka'].environment.KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR": 1
             "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": 1
             "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": 1
             "$.stdout_json.services['kafka'].environment.KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": 0
             "$.stdout_json.services['otel-collector']":
-              image: "otel/opentelemetry-collector-contrib:0.128.0"
+              image: "otel/opentelemetry-collector-contrib:0.166.0"
               command: ["--config=/etc/otel/config.yaml"]
               volumes: ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
               ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
@@ -412,7 +407,7 @@ scenarios:
               - "KAFKA_ADVERTISED_LISTENERS"
           matches:
             "$.stdout_json.services['kafka'].ports[0]": "127\\.0\\.0\\.1:\\$\\{KAFKA_PORT\\}:9092"
-            "$.stdout_json.services['kafka'].environment.KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://localhost:\\$\\{KAFKA_PORT\\}"
+            "$.stdout_json.services['kafka'].environment.KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://localhost:\\$\\{KAFKA_PORT\\},DOCKER://kafka:19092"
       - id: env
         do: cli.run
         with: { command: generate-env, args: ["wk-otel-${run.id}"] }
@@ -424,6 +419,7 @@ scenarios:
             $.stdout_json.KAFKA_PORT: "9092"
             $.stdout_json.KAFKA_TOPIC: "wk-otel-${run.id}-users"
             $.stdout_json.KAFKA_GROUP_ID: "wk-otel-${run.id}"
+            $.stdout_json.KAFKA_TLS: "false"
             $.stdout_json.OTEL_SERVICE_NAME: "wk-otel-${run.id}"
             $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4317"
             $.stdout_json.OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=development"
@@ -436,6 +432,7 @@ scenarios:
               - "KAFKA_PORT"
               - "KAFKA_TOPIC"
               - "KAFKA_GROUP_ID"
+              - "KAFKA_TLS"
               - "OTEL_SERVICE_NAME"
               - "OTEL_EXPORTER_OTLP_ENDPOINT"
               - "OTEL_RESOURCE_ATTRIBUTES"
@@ -448,7 +445,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 13, "unformatted": [] }
+            $.stdout_json: { "go_files": 9, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s
@@ -471,7 +468,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "api-jwt-${run.id}", "-t", "api", "-f", "http", "-a", "jwt", "-l", "slog"] }
+        with: { command: new, args: ["-n", "api-jwt-${run.id}", "-t", "api", "-a", "jwt"] }
         expect:
           equal:
             $.exit_code: 0
@@ -494,10 +491,12 @@ scenarios:
             $.stdout_json.git: true
           present:
             - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
-            - "$.stdout_json.files['cmd/hashpassword/main.go']"
           absent:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['docker-compose.yml']"
+          contains:
+            $.stdout_text:
+              - '"cmd/api-jwt-${run.id}/hashpassword/main.go":"file"'
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["api-jwt-${run.id}"] }
@@ -505,18 +504,18 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "api-jwt-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
-              github.com/golang-jwt/jwt/v5: "v5.3.1"
+              github.com/golang-jwt/jwt/v5: "v5.4.0"
       - id: arch-lint
         do: cli.run
         with: { command: generate-yaml, args: ["api-jwt-${run.id}", ".go-arch-lint.yml"] }
         expect:
           equal:
             $.exit_code: 0
-            "$.stdout_json.components['cmd-hashpassword']": { "in": "cmd/hashpassword" }
+            "$.stdout_json.components['cmd-hashpassword']": { "in": "cmd/api-jwt-${run.id}/hashpassword" }
             "$.stdout_json.deps['cmd-hashpassword']": { "mayDependOn": ["handlers"] }
           keys:
             $.stdout_json.components:
@@ -531,7 +530,6 @@ scenarios:
               - "api-response"
               - "cmd-hashpassword"
               - "configs"
-              - "tools"
               - "cmd"
       - id: env
         do: cli.run
@@ -577,13 +575,9 @@ scenarios:
             $.stdout_json.targets:
               - "run"
               - "hash-password"
-              - "test"
-              - "test-cover"
-              - "fix"
-              - "fix-check"
               - "lint"
-              - "arch"
               - "arch-check"
+              - "check"
       - id: gofmt
         do: cli.run
         with: { command: generate-gofmt, args: ["api-jwt-${run.id}"] }
@@ -591,7 +585,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 24, "unformatted": [] }
+            $.stdout_json: { "go_files": 19, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s
@@ -614,7 +608,7 @@ scenarios:
       - id: generate
         do: cli.run
         timeout: 120s
-        with: { command: new, args: ["-n", "api-swagger-${run.id}", "-t", "api", "-f", "http", "-s", "swagger", "-l", "slog"] }
+        with: { command: new, args: ["-n", "api-swagger-${run.id}", "-t", "api", "-s", "swagger"] }
         expect:
           equal:
             $.exit_code: 0
@@ -636,7 +630,9 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
           absent:
             - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
-            - "$.stdout_json.files['cmd/hashpassword/main.go']"
+          excludes:
+            $.stdout_text:
+              - '"cmd/api-swagger-${run.id}/hashpassword/main.go"'
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["api-swagger-${run.id}"] }
@@ -644,7 +640,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.module: "api-swagger-${run.id}"
-            $.stdout_json.go: "1.27.3"
+            $.stdout_json.go: "1.27.5"
             $.stdout_json.direct:
               github.com/google/uuid: "v1.6.0"
               github.com/joho/godotenv: "v1.5.1"
@@ -675,7 +671,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stderr_text: ""
-            $.stdout_json: { "go_files": 23, "unformatted": [] }
+            $.stdout_json: { "go_files": 18, "unformatted": [] }
       - id: vet
         do: cli.run
         timeout: 180s

@@ -56,10 +56,10 @@ Each release's notes show how to check an archive the same way.
 
 `gopamin new` runs `git init`, `go mod init`, `go get` and `go mod tidy` in the project it creates, so the script refuses to install without them:
 
-- **Go** 1.27.3 or later, the version the generated `go.mod` files name. Go 1.21 or later also works when `go env GOTOOLCHAIN` is `auto` (the default) or `<name>+auto`: Go then downloads Go 1.27.3 the first time Gopamin creates a project, and the script prints a note saying so. With `GOTOOLCHAIN` set to `local`, `path`, `<name>+path` or a bare `<name>` such as `go1.26.0`, Go can't download, so it must be 1.27.3 or later. Downloads are at [go.dev/dl](https://go.dev/dl).
+- **Go** 1.27.5 or later, the version the generated `go.mod` files name. Go 1.21 or later also works when `go env GOTOOLCHAIN` is `auto` (the default) or `<name>+auto`: Go then downloads Go 1.27.5 the first time Gopamin creates a project, and the script prints a note saying so. With `GOTOOLCHAIN` set to `local`, `path`, `<name>+path` or a bare `<name>` such as `go1.26.0`, Go can't download, so it must be 1.27.5 or later. Downloads are at [go.dev/dl](https://go.dev/dl).
 - **Git**, because every project starts as a Git repository.
 
 The projects themselves use two more tools:
 
 - **Docker**, for a project with a containerized database, a broker or OpenTelemetry: `make docker-up` starts them from the project's `docker-compose.yml`, and every type but hello-world ships a `Dockerfile`.
-- **GNU Make**, for the targets in each project's `Makefile`, such as `make run`, `make test` and `make arch-check`. Without it, run the commands the `Makefile` lists yourself.
+- **GNU Make**, for the targets in each project's `Makefile`, such as `make run`, `make check` and `make arch-check`. Without it, run the commands the `Makefile` lists yourself.

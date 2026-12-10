@@ -1,0 +1,89 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+
+	"{{.Name}}/internal/core/user/domain"
+	"{{.Name}}/internal/web"
+)
+
+const internalFailure = "internal server error"
+
+func (router router) CreateUserHandler(w http.ResponseWriter, r *http.Request) {
+	name, ok := formName(w, r)
+	if !ok {
+		return
+	}
+
+	id, err := router.service.Create(r.Context(), name)
+	if err != nil {
+		router.fail(w, r, "create user", err)
+		return
+	}
+	http.Redirect(w, r, router.globalPrefix+"/"+id, http.StatusSeeOther)
+}
+
+func (router router) RenameUserHandler(w http.ResponseWriter, r *http.Request) {
+	name, ok := formName(w, r)
+	if !ok {
+		return
+	}
+
+	user, err := router.service.Update(r.Context(), pathID(r), name)
+	if err != nil {
+		router.fail(w, r, "update user", err)
+		return
+	}
+	http.Redirect(w, r, router.globalPrefix+"/"+user.ID(), http.StatusSeeOther)
+}
+
+func (router router) DeleteUserHandler(w http.ResponseWriter, r *http.Request) {
+	if err := router.service.Delete(r.Context(), pathID(r)); err != nil {
+		router.fail(w, r, "delete user", err)
+		return
+	}
+	http.Redirect(w, r, router.globalPrefix, http.StatusSeeOther)
+}
+
+func (router router) IndexHandler(w http.ResponseWriter, r *http.Request) {
+	cursor := r.URL.Query().Get("cursor")
+
+	result, err := router.service.Index(r.Context(), 0, cursor)
+	if err != nil {
+		router.fail(w, r, "list users", err)
+		return
+	}
+
+	page := struct {
+		domain.Page
+		Paged bool
+	}{result, cursor != ""}
+	if err := web.Render(w, "users.html", page); err != nil {
+		router.fail(w, r, "render page", err)
+	}
+}
+
+func (router router) ShowUserHandler(w http.ResponseWriter, r *http.Request) {
+	result, err := router.service.Show(r.Context(), pathID(r))
+	if err != nil {
+		router.fail(w, r, "fetch user", err)
+		return
+	}
+
+	if err := web.Render(w, "user.html", result); err != nil {
+		router.fail(w, r, "render page", err)
+	}
+}
+
+func formName(w http.ResponseWriter, r *http.Request) (string, bool) {
+	if err := r.ParseForm(); err != nil {
+		if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+			web.RenderError(w, http.StatusRequestEntityTooLarge, "The form is too large.")
+			return "", false
+		}
+		web.RenderError(w, http.StatusBadRequest, "The form could not be read.")
+		return "", false
+	}
+	return r.PostForm.Get("name"), true
+}

@@ -1,8 +1,9 @@
-{{$env := "MYSQL"}}{{$title := "MySQL"}}{{if eq .Database "mariadb"}}{{$env = "MARIADB"}}{{$title = "MariaDB"}}{{end -}}
-# {{$title}}
-{{$env}}_HOST=localhost
-{{$env}}_PORT=3306
-{{$env}}_DATABASE={{.Database}}-testing
-{{$env}}_USERNAME=app
-{{$env}}_PASSWORD={{.Secrets.DatabasePassword}}
-{{$env}}_ROOT_PASSWORD={{.Secrets.DatabaseRootPassword}}
+# MySQL. The app reads MYSQL_URL; the other keys configure the compose
+# container, so keep the URL in step with them. Percent-encode reserved characters
+# in the password.
+MYSQL_URL=mysql://app:{{.Secrets.DatabasePassword}}@localhost:3306/{{.Database}}-testing
+MYSQL_PORT=3306
+MYSQL_DATABASE={{.Database}}-testing
+MYSQL_USERNAME=app
+MYSQL_PASSWORD={{.Secrets.DatabasePassword}}
+MYSQL_ROOT_PASSWORD={{.Secrets.DatabaseRootPassword}}

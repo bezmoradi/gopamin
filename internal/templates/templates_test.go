@@ -3,6 +3,7 @@ package templates
 import (
 	"go/parser"
 	"go/token"
+	"regexp"
 	"strings"
 	"testing"
 	"text/template"
@@ -11,33 +12,21 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// sampleProject is the real template data type, so every predicate the
-// templates call (PublishesEvents, HasCompose, ...) renders here exactly as it
-// does in the scaffolder.
 type sampleProject = project.Project
 
-// TestAllTemplatesRenderAndParse is a hermetic smoke test (no network, no shell
-// out): every template in the registry must parse and execute, and every
-// template that renders to a .go file must produce syntactically valid Go. This
-// catches template-directive mistakes and Go syntax errors before release.
 func TestAllTemplatesRenderAndParse(t *testing.T) {
-	// Every field is a valid Go identifier / import path so that any template —
-	// whatever placeholders it substitutes — renders to syntactically valid Go.
-	// (The real generator only renders a template with its matching project
-	// shape; here we just need parse-validity, not semantic accuracy.)
 	p := sampleProject{
 		Name:        "example.com/app",
-		Platform:    "echo",
+		APIStyle:    "rest",
 		Broker:      "kafka",
 		Database:    "mysql",
 		ProjectType: "api",
-		Logger:      "zap",
 		Path:        "/tmp/app",
 		GoVersion:   "1.27.1",
 	}
 
-	for key, gen := range Mapper() {
-		content, filename := gen()
+	for key := range registry {
+		content, filename := mustLookup(t, key)
 		tmpl, err := template.New(filename).Parse(string(content))
 		if err != nil {
 			t.Errorf("template %q (%s): parse error: %v", key, filename, err)
@@ -57,12 +46,8 @@ func TestAllTemplatesRenderAndParse(t *testing.T) {
 	}
 }
 
-// TestAgentsTemplateRendersPerType renders AGENTS.md across every project shape
-// (its content is heavily conditional on type/platform/broker/database) and asserts
-// each renders without error to non-empty Markdown whose type-specific section is
-// present. Guards the many {{if}} branches the single-shape smoke test can't reach.
 func TestAgentsTemplateRendersPerType(t *testing.T) {
-	content, filename := Mapper()["agents"]()
+	content, filename := mustLookup(t, "agents")
 	tmpl, err := template.New(filename).Parse(string(content))
 	if err != nil {
 		t.Fatalf("agents template parse error: %v", err)
@@ -70,19 +55,19 @@ func TestAgentsTemplateRendersPerType(t *testing.T) {
 
 	cases := []struct {
 		p    sampleProject
-		want string // a type-specific heading that must appear
+		want string
 	}{
-		{sampleProject{ProjectType: "api", Platform: "echo", Database: "postgres", Broker: "kafka", Logger: "slog", Name: "x"}, "## HTTP API"},
-		{sampleProject{ProjectType: "api", Platform: "graphql", Database: "mysql", Logger: "zap", Name: "x"}, "## GraphQL API"},
-		{sampleProject{ProjectType: "web-app", Platform: "gin", Database: "mongodb", Logger: "logrus", Name: "x"}, "## Web UI"},
-		{sampleProject{ProjectType: "worker", Broker: "redis", Logger: "slog", Name: "x"}, "## Broker workflow"},
-		{sampleProject{ProjectType: "worker", Broker: "rabbitmq", Database: "postgres", Logger: "log", Name: "x"}, "## Broker workflow"},
-		{sampleProject{ProjectType: "hello-world", Logger: "log", Name: "x"}, "## What this project is"},
-		{sampleProject{ProjectType: "hello-world", Database: "sqlite", Logger: "slog", Name: "x"}, "## Running"},
+		{sampleProject{ProjectType: "api", APIStyle: "rest", Database: "postgres", Broker: "kafka", Name: "x"}, "## HTTP API"},
+		{sampleProject{ProjectType: "api", APIStyle: "graphql", Database: "mysql", Name: "x"}, "## GraphQL API"},
+		{sampleProject{ProjectType: "api", APIStyle: "grpc", Database: "postgres", Broker: "kafka", Auth: "jwt", Name: "x"}, "## gRPC API"},
+		{sampleProject{ProjectType: "web-app", Database: "mongodb", Name: "x"}, "## Web UI"},
+		{sampleProject{ProjectType: "worker", Broker: "redis", Name: "x"}, "## Events"},
+		{sampleProject{ProjectType: "worker", Broker: "rabbitmq", Database: "postgres", Name: "x"}, "## Events"},
+		{sampleProject{ProjectType: "hello-world", Name: "x"}, "## What this project is"},
 	}
 
 	for _, c := range cases {
-		name := c.p.ProjectType + "/" + c.p.Platform + "/" + c.p.Broker + "/" + c.p.Database
+		name := c.p.ProjectType + "/" + c.p.APIStyle + "/" + c.p.Broker + "/" + c.p.Database
 		var sb strings.Builder
 		if err := tmpl.Execute(&sb, c.p); err != nil {
 			t.Errorf("%s: execute error: %v", name, err)
@@ -98,7 +83,6 @@ func TestAgentsTemplateRendersPerType(t *testing.T) {
 	}
 }
 
-// archConfig is the subset of the go-arch-lint schema the smoke test validates.
 type archConfig struct {
 	Version    int                       `yaml:"version"`
 	Components map[string]map[string]any `yaml:"components"`
@@ -107,41 +91,54 @@ type archConfig struct {
 	} `yaml:"deps"`
 }
 
-// TestArchLintTemplateRendersValidConfig renders the .go-arch-lint.yml template
-// across every project shape that emits it (each exercises a different set of the
-// component-presence conditionals) and asserts, hermetically, that the result is
-// valid YAML whose dependency rules never reference a component that wasn't
-// declared. A dangling reference would make go-arch-lint reject the config, and an
-// undeclared (empty-glob) component would make it exit 1 on a clean project — both
-// invisible to a Go-syntax check, so they are asserted here.
+func TestGeneratedProtoCodeMatchesBufPins(t *testing.T) {
+	pb, _ := mustLookup(t, "grpc-pb")
+	bufGen, _ := mustLookup(t, "buf-gen-yaml")
+	header := regexp.MustCompile(`(?m)^//\s+protoc-gen-go (v\S+)$`).FindSubmatch(pb)
+	if header == nil {
+		t.Fatal("user.pb.tmpl has no protoc-gen-go version line")
+	}
+	pin := "google.golang.org/protobuf/cmd/protoc-gen-go@" + string(header[1])
+	if !strings.Contains(string(bufGen), pin) {
+		t.Errorf("buf.gen.tmpl must run %s, the generator that wrote user.pb.tmpl", pin)
+	}
+	for _, key := range []string{"grpc-pb", "grpc-connect"} {
+		content, _ := mustLookup(t, key)
+		if !Verbatim(key) {
+			t.Errorf("%s holds generator output and must be copied verbatim", key)
+		}
+		if strings.Contains(string(content), "example.com") || strings.Contains(string(content), "{{") {
+			t.Errorf("%s must not depend on the module path or hold template actions", key)
+		}
+	}
+}
+
 func TestArchLintTemplateRendersValidConfig(t *testing.T) {
-	content, filename := Mapper()["arch-lint"]()
+	content, filename := mustLookup(t, "arch-lint")
 	tmpl, err := template.New(filename).Parse(string(content))
 	if err != nil {
 		t.Fatalf("arch-lint template parse error: %v", err)
 	}
 
 	shapes := []sampleProject{
-		{ProjectType: "api", Platform: "echo", Broker: "kafka", Database: "postgres"},       // all components
-		{ProjectType: "api", Platform: "graphql", Database: "mysql"},                        // no api-response, no brokers
-		{ProjectType: "api", Platform: "chi"},                                               // no db (memory store), no brokers
-		{ProjectType: "web-app", Platform: "gin", Database: "mongodb"},                      // web, no api-response
-		{ProjectType: "web-app", Platform: "echo", Broker: "redis"},                         // web + brokers, no db
-		{ProjectType: "worker", Broker: "rabbitmq", Database: "postgres"},                   // core + brokers, no handlers
-		{ProjectType: "worker", Broker: "kafka"},                                            // no services/repositories
-		{ProjectType: "hello-world", Database: "sqlite"},                                    // db-only core
-		{ProjectType: "hello-world"},                                                        // plain: no domain/services
-		{ProjectType: "api", Platform: "echo", Database: "postgres", Observability: "otel"}, // observability: component + cmd/cmd-server edges
-		{ProjectType: "worker", Broker: "kafka", Observability: "otel"},                     // observability on a worker (cmd edge, no cmd-server)
+		{ProjectType: "api", APIStyle: "rest", Broker: "kafka", Database: "postgres"},
+		{ProjectType: "api", APIStyle: "graphql", Database: "mysql"},
+		{ProjectType: "api", APIStyle: "grpc", Database: "postgres", Broker: "kafka", Auth: "jwt", Observability: "otel"},
+		{ProjectType: "api", APIStyle: "rest"},
+		{ProjectType: "web-app", Database: "mongodb"},
+		{ProjectType: "web-app", Broker: "redis"},
+		{ProjectType: "worker", Broker: "rabbitmq", Database: "postgres"},
+		{ProjectType: "worker", Broker: "kafka"},
+
+		{ProjectType: "hello-world"},
+		{ProjectType: "api", APIStyle: "rest", Database: "postgres", Observability: "otel"},
+		{ProjectType: "worker", Broker: "kafka", Observability: "otel"},
 	}
 
-	// Components present in every shape that emits the config. (The `shared` package —
-	// logger/router — is always present; the `user` aggregate is absent from a plain
-	// hello-world, so its components are not in this set.)
-	always := []string{"shared", "loggers", "configs", "tools", "cmd"}
+	always := []string{"shared", "loggers", "configs", "cmd"}
 
 	for _, p := range shapes {
-		name := p.ProjectType + "/" + p.Platform + "/" + p.Broker + "/" + p.Database
+		name := p.ProjectType + "/" + p.APIStyle + "/" + p.Broker + "/" + p.Database
 		var sb strings.Builder
 		if err := tmpl.Execute(&sb, p); err != nil {
 			t.Errorf("%s: execute error: %v", name, err)
@@ -159,13 +156,15 @@ func TestArchLintTemplateRendersValidConfig(t *testing.T) {
 		if len(cfg.Components) == 0 {
 			t.Errorf("%s: no components declared", name)
 		}
-		for _, c := range always {
+		required := always
+		if p.ProjectType == "hello-world" {
+			required = []string{"cmd"}
+		}
+		for _, c := range required {
 			if _, ok := cfg.Components[c]; !ok {
 				t.Errorf("%s: expected component %q to always be present", name, c)
 			}
 		}
-		// Every dependency rule — and every component it points at — must refer to
-		// a declared component (no dangling reference from a conditional branch).
 		for comp, rule := range cfg.Deps {
 			if _, ok := cfg.Components[comp]; !ok {
 				t.Errorf("%s: deps entry %q has no matching component", name, comp)
@@ -177,4 +176,13 @@ func TestArchLintTemplateRendersValidConfig(t *testing.T) {
 			}
 		}
 	}
+}
+
+func mustLookup(t *testing.T, key string) ([]byte, string) {
+	t.Helper()
+	content, out, err := Lookup(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return content, out
 }

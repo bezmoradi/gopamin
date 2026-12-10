@@ -1,0 +1,30 @@
+schema {
+  query: Query
+  mutation: Mutation
+}
+
+type Query {
+  "Get a user by id"
+  user(id: String!): User
+  "Get a page of users; pass cursor from a previous page to continue"
+  users(limit: Int, cursor: String): UserPage!
+}
+
+type Mutation {
+  "Create a new user; returns its id"
+  create(name: String!): String!
+  "Rename a user; returns the updated user"
+  update(id: String!, name: String!): User!
+  "Delete a user; returns true"
+  delete(id: String!): Boolean!
+}
+
+type User {
+  id: String!
+  name: String!
+}
+
+type UserPage {
+  items: [User!]!
+  next_cursor: String
+}

@@ -9,6 +9,11 @@
     <body>
         <main>
             <h1>Users</h1>
+            <form method="post" action="/users" class="inline">
+                <label for="name">Name</label>
+                <input id="name" name="name" required autocomplete="off" />
+                <button type="submit">Add user</button>
+            </form>
             {{`{{if .Items}}`}}
             <ul class="users">
                 {{`{{range .Items}}`}}
@@ -16,12 +21,12 @@
                 {{`{{end}}`}}
             </ul>
             {{`{{else}}`}}
-            <p>No users yet. These pages are read-only; add a user with a form POST, for example:</p>
-            <pre><code>curl -d name=Ada http://localhost:8080/users</code></pre>
+            <p>No users yet.</p>
             {{`{{end}}`}}
-            {{`{{if .NextCursor}}`}}
+            {{`{{if or .NextCursor .Paged}}`}}
             <nav aria-label="Pagination">
-                <a href="?cursor={{`{{.NextCursor}}`}}" rel="next">Next page &rarr;</a>
+                {{`{{if .Paged}}`}}<a href="/users"><span aria-hidden="true">&larr; </span>First page</a>{{`{{end}}`}}
+                {{`{{if .NextCursor}}`}}<a href="?cursor={{`{{.NextCursor}}`}}" rel="next">Next page<span aria-hidden="true"> &rarr;</span></a>{{`{{end}}`}}
             </nav>
             {{`{{end}}`}}
         </main>

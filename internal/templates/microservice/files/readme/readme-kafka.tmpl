@@ -2,27 +2,23 @@
 
 `make docker-up` starts Kafka from `docker-compose.yml`, and `make docker-down` stops it.
 
-`make run` publishes one sample `user.created` event to the topic `{{.Slug}}-users` (`KAFKA_TOPIC`), then consumes the topic as the consumer group `{{.Slug}}` (`KAFKA_GROUP_ID`) until Ctrl+C. {{if .Database}}Each `user.created` event becomes a user in {{.Database}}, once per event id, so each run adds exactly one user.{{else}}It logs each event's type, id and size.{{end}} The group resumes after the last message it committed, so a restart doesn't replay the topic. The "Broker workflow" section of `AGENTS.md` describes the event format and the delivery guarantees.
-
-### Watch the topic
-
-```text
-$ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
-    --bootstrap-server localhost:9092 --topic {{.Slug}}-users --from-beginning
-```
+`make run` consumes the topic `{{.Slug}}-users` (`KAFKA_TOPIC`) as the consumer group `{{.Slug}}` (`KAFKA_GROUP_ID`) until Ctrl+C. {{if .Database}}Each `user.created` event becomes a user in {{.Database}}, once per event id.{{else}}It logs each event's type, id and size.{{end}} The group resumes after the last message it committed, so a restart doesn't replay the topic. A message that can never be processed (not an event envelope{{if .Database}}, an invalid name{{end}}, or a handler panic) goes to the topic `{{.Slug}}-users-dlq` with an `error` header; any other failure is retried until it succeeds. The "Events" section of `AGENTS.md` describes the event format and the delivery guarantees. Set `KAFKA_TLS=true` for a cluster that requires TLS.
 
 ### Send an event
 
-The worker reads event envelopes; anything else is logged and dropped. The `id` must be a new UUID for each event:
+Publish an event envelope; the `id` must be a new UUID for each event:
 
 ```text
 $ docker compose exec kafka /opt/kafka/bin/kafka-console-producer.sh \
-    --bootstrap-server localhost:9092 --topic {{.Slug}}-users
+    --bootstrap-server kafka:19092 --topic {{.Slug}}-users
 >{"id":"7c1f8f9e-8a8e-4a43-9a43-0f9f4b8c2f10","type":"user.created","version":1,"data":{"name":"Ada"}}
 ```
 
 The worker logs `{{if .Database}}event persisted{{else}}event received{{end}}` with the event's type and id.
 
-### Producer-only and consumer-only workers
+### Watch the dead-letter topic
 
-Delete the `broker.Consume(...)` call in `cmd/main.go` for a pure producer, or the sample `Publish(...)` for a pure consumer.
+```text
+$ docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh \
+    --bootstrap-server kafka:19092 --topic {{.Slug}}-users-dlq --from-beginning --property print.headers=true
+```

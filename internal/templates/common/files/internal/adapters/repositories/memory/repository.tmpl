@@ -1,11 +1,9 @@
-// Package memory is an in-memory user repository: the datastore of a project
-// generated without -d. Data lives in the process and is lost on restart, so it
-// is for trying the project out, not for production.
 package memory
 
 import (
 	"context"
 	"encoding/base64"
+	"strconv"
 	"sync"
 
 	"{{.Name}}/internal/core/user/domain"
@@ -13,33 +11,39 @@ import (
 	"github.com/google/uuid"
 )
 
-// Repository keeps users in insertion order.
+type entry struct {
+	seq  uint64
+	user domain.User
+}
+
 type Repository struct {
-	mu    sync.RWMutex
-	users []domain.User
+	mu      sync.RWMutex
+	users   []entry
+	lastSeq uint64
 }
 
 func New() *Repository {
 	return &Repository{}
 }
 
-func (r *Repository) Insert(ctx context.Context, name string) (string, error) {
+func (r *Repository) Insert(ctx context.Context, user domain.User) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	id := uuid.New()
-	r.users = append(r.users, domain.User{ID: id.String(), Name: name})
+	id := uuid.NewString()
+	r.lastSeq++
+	r.users = append(r.users, entry{seq: r.lastSeq, user: domain.UnmarshalUser(id, user.Name())})
 
-	return id.String(), nil
+	return id, nil
 }
 
-func (r *Repository) Update(ctx context.Context, id string, name string) error {
+func (r *Repository) Update(ctx context.Context, user domain.User) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	for index, u := range r.users {
-		if id == u.ID {
-			r.users[index].Name = name
+	for index, e := range r.users {
+		if user.ID() == e.user.ID() {
+			r.users[index].user = user
 			return nil
 		}
 	}
@@ -51,8 +55,8 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	for index, u := range r.users {
-		if id == u.ID {
+	for index, e := range r.users {
+		if id == e.user.ID() {
 			r.users = append(r.users[:index], r.users[index+1:]...)
 			return nil
 		}
@@ -65,9 +69,9 @@ func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) 
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	for _, u := range r.users {
-		if id == u.ID {
-			return u, nil
+	for _, e := range r.users {
+		if id == e.user.ID() {
+			return e.user, nil
 		}
 	}
 
@@ -78,25 +82,22 @@ func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (do
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	// The in-memory slice is kept in insert order, so the cursor is simply the
-	// id of the last row a previous page returned; we resume just after it.
 	start := 0
 	if cursor != "" {
 		decoded, err := base64.RawURLEncoding.DecodeString(cursor)
 		if err != nil {
 			return domain.Page{}, domain.ErrInvalidCursor
 		}
-		afterID := string(decoded)
-		found := false
-		for i, u := range r.users {
-			if u.ID == afterID {
-				start = i + 1
-				found = true
+		afterSeq, err := strconv.ParseUint(string(decoded), 10, 64)
+		if err != nil {
+			return domain.Page{}, domain.ErrInvalidCursor
+		}
+		start = len(r.users)
+		for i, e := range r.users {
+			if e.seq > afterSeq {
+				start = i
 				break
 			}
-		}
-		if !found {
-			return domain.Page{}, domain.ErrInvalidCursor
 		}
 	}
 
@@ -105,9 +106,12 @@ func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (do
 		end = start + limit
 	}
 
-	page := domain.Page{Items: append([]domain.User(nil), r.users[start:end]...)}
+	page := domain.Page{Items: make([]domain.User, 0, end-start)}
+	for _, e := range r.users[start:end] {
+		page.Items = append(page.Items, e.user)
+	}
 	if end < len(r.users) {
-		page.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(r.users[end-1].ID))
+		page.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatUint(r.users[end-1].seq, 10)))
 	}
 
 	return page, nil

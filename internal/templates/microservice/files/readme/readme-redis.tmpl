@@ -2,28 +2,15 @@
 
 `make docker-up` starts Redis from `docker-compose.yml`, and `make docker-down` stops it (`make docker-down-rm-vol` also removes its volume).
 
-`make run` subscribes to the channel `{{.Slug}}-users` (`REDIS_CHANNEL`), publishes one sample `user.created` event to it, then consumes until Ctrl+C. {{if .Database}}Each `user.created` event becomes a user in {{.Database}}, once per event id.{{else}}It logs each event's type, id and size.{{end}} The "Broker workflow" section of `AGENTS.md` describes the event format.
+Events are entries in the Redis stream `{{.Slug}}-users` (`REDIS_STREAM`). `make run` reads it as the consumer group `{{.Slug}}` (`REDIS_GROUP`) until Ctrl+C, so every service with its own group gets every event, and replicas sharing a group split them. {{if .Database}}Each `user.created` event becomes a user in {{.Database}}, once per event id.{{else}}It logs each event's type, id and size.{{end}} An entry is acknowledged (`XACK`) only after it is processed; one a stopped or crashed worker left unacknowledged is claimed again after two minutes. A message that can never be processed (no event envelope{{if .Database}}, an invalid name{{end}}, or a handler panic) goes to the stream `{{.Slug}}-users-dlq` with an `error` field; any other failure is retried until it succeeds. The stream keeps about the latest 100,000 entries. The "Events" section of `AGENTS.md` describes the event format and the delivery guarantees. Set `REDIS_TLS=true` for a server that requires TLS.
 
-**Redis pub/sub is at-most-once.** Redis delivers a message only to the subscribers connected at that moment and keeps nothing: a message published while the worker is stopped or reconnecting is lost, and every running replica receives every message. Use Kafka or RabbitMQ when a message must not be lost. Set `REDIS_TLS=true` for a server that requires TLS.
+### Send an event
 
-### Watch and send events
-
-The container requires the password from `REDIS_PASSWORD` in `.env`:
+The container requires the password from `REDIS_PASSWORD` in `.env`. Add an event envelope to the stream as its `body` field; the `id` must be a new UUID for each event:
 
 ```text
-$ docker compose exec redis redis-cli -a <REDIS_PASSWORD>
-127.0.0.1:6379> SUBSCRIBE {{.Slug}}-users
-```
-
-In a second terminal, publish an event envelope. Anything else is logged and dropped, and the `id` must be a new UUID for each event:
-
-```text
-$ docker compose exec redis redis-cli -a <REDIS_PASSWORD> PUBLISH {{.Slug}}-users \
+$ docker compose exec redis redis-cli -a <REDIS_PASSWORD> XADD {{.Slug}}-users '*' body \
     '{"id":"7c1f8f9e-8a8e-4a43-9a43-0f9f4b8c2f10","type":"user.created","version":1,"data":{"name":"Ada"}}'
 ```
 
-The worker logs `{{if .Database}}event persisted{{else}}event received{{end}}` with the event's type and id.
-
-### Publisher-only and subscriber-only workers
-
-Delete the `broker.Consume(...)` call in `cmd/main.go` for a pure publisher, or the sample `Publish(...)` for a pure subscriber.
+The worker logs `{{if .Database}}event persisted{{else}}event received{{end}}` with the event's type and id. Read the dead letters with `XRANGE {{.Slug}}-users-dlq - +`.
