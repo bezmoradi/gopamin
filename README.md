@@ -20,7 +20,9 @@ Gopamin is a CLI that creates Go projects: a hello-world app, a server-rendered 
 Every project follows the [Standard Go Project Layout](https://github.com/golang-standards/project-layout), a set of layout patterns common in the Go community (not an official standard from the Go team), and [The Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html), also known as Ports and Adapters or Hexagonal Architecture: the business logic in `internal/core` imports no framework, driver or other third-party package, and the adapters around it do the input and output.
 
 - The type (`-t`) picks the project's main interface, an API style (`-p`) picks REST, GraphQL or gRPC for an API, and a broker (`-b`) and a database (`-d`) attach to it. A CI pipeline (`-c`), OpenTelemetry (`-o`), JWT authentication (`-a`) and Swagger docs (`-s`) can be added on top. [Flags](docs/reference/flags.md) lists every option and which types take it.
-- An API or web app with a broker is one binary that runs the HTTP server and a broker consumer side by side, and publishes an event on every write.
+- Databases: PostgreSQL, MySQL, SQLite, MongoDB, Cassandra or DynamoDB. Brokers: Kafka, RabbitMQ or Redis Streams.
+- An API or web app with a broker is one binary that runs the HTTP server and a broker consumer side by side, and publishes an event on every write. Every broker delivers each event at least once to every service; a consumer retries temporary failures and moves a message that can never succeed to a dead-letter topic, queue or stream.
+- Every project but hello-world checks its `.env` at startup and reports every missing or malformed setting at once.
 - Every project ships a `.go-arch-lint.yml`, and `make arch-check` fails the build when a package breaks the Clean Architecture dependency rule.
 - Every project but hello-world ships a `Dockerfile`, and a project with a containerized database, a broker or OpenTelemetry gets one `docker-compose.yml` that runs them all.
 - Each project's own `README.md` and `AGENTS.md` explain how to run, check and change it.
