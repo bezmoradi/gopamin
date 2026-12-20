@@ -269,7 +269,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 14 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -453,7 +453,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 8 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -564,6 +564,8 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
+          contains:
+            $.stdout_text: "AUTH_PASSWORD_HASH=pbkdf2-sha256:600000:"
           excludes:
             $.stdout_text: "${demo_password}"
       - id: makefile
@@ -593,7 +595,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 15 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -679,7 +681,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove

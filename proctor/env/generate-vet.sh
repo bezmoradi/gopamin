@@ -23,6 +23,9 @@ tmp=${TMPDIR:-/tmp}
 cache="${tmp%/}/gopamin-proctor/gocache"
 mkdir -p "$cache"
 cd "$project"
-PATH="$GOPAMIN_GOROOT/bin:$PATH" GOENV=off GOTOOLCHAIN=local GOMODCACHE="$GOPAMIN_GOMODCACHE" \
-	GOCACHE="$cache" GOPROXY=off GOWORK=off GOFLAGS=-mod=readonly \
-	exec go vet ./...
+PATH="$GOPAMIN_GOROOT/bin:$PATH"
+export PATH GOENV=off GOTOOLCHAIN=local GOMODCACHE="$GOPAMIN_GOMODCACHE" \
+	GOCACHE="$cache" GOPROXY=off GOWORK=off GOFLAGS=-mod=readonly
+go vet ./...
+packages=$(go list ./...)
+printf '{"packages":%d}\n' "$(printf '%s\n' "$packages" | grep -c .)"

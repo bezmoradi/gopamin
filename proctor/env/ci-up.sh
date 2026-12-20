@@ -2,7 +2,7 @@
 # up.sh in CI. .github/workflows/proctor.yml runs proctor run --authoritative,
 # so Proctor runs the base commit's up.sh (the tested commit's with an approved
 # head), copied outside the checkout, and up.sh runs this when the workflow passes GOPAMIN_CI_SUBJECT. It
-# starts the instance, gopamin-1, as up.sh does locally, except that what the
+# starts the instance, gopamin-01, as up.sh does locally, except that what the
 # tested commit generates runs only in a sandbox: the instance's bin/gopamin runs
 # bin/sandbox, which runs the build job's gopamin, or a script of the tested
 # checkout's proctor/env that the cli driver or ci-sandbox.sh sends there, in a
@@ -24,6 +24,7 @@ subject=${GOPAMIN_CI_SUBJECT:?GOPAMIN_CI_SUBJECT is not set}
 base=${SANDBOX_BASE_IMAGE:?SANDBOX_BASE_IMAGE is not set}
 checkout=${PROCTOR_CHECKOUT:?PROCTOR_CHECKOUT is not set}
 home=${PROCTOR_INSTANCE_DIR:?PROCTOR_INSTANCE_DIR is not set}
+instance=${PROCTOR_INSTANCE_NAME:?PROCTOR_INSTANCE_NAME is not set}
 envfile=${PROCTOR_ENV_FILE:?PROCTOR_ENV_FILE is not set}
 fail() {
 	echo "ci-up: $*" >&2
@@ -142,11 +143,11 @@ version=$(cd "$work" && "$home/bin/gopamin" version) || fail "the sandboxed gopa
 echo "ci-up: the sandbox runs $version"
 printf 'GOPAMIN_PROCTOR_HOME=%s\n' "$home" >>"$envfile"
 cat >"$home/binding.yaml" <<YAML
-environment: ${PROCTOR_INSTANCE_NAME:-gopamin-1}
+environment: $instance
 drivers:
   cli:
     GOPAMIN_PROCTOR_HOME_env: GOPAMIN_PROCTOR_HOME
     wrapper: ["$home/bin/sandbox"]
 image: { built_digest: "$built", running_digest: "$running" }
 YAML
-echo "ci-up: ${PROCTOR_INSTANCE_NAME:-gopamin-1} in $home"
+echo "ci-up: $instance in $home"
