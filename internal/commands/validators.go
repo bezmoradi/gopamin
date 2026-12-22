@@ -32,6 +32,11 @@ func argsValidator() bool {
 		return false
 	}
 
+	if scaffolder.HasVendorElement(name) {
+		fmt.Println(`The -n value must not have a path element named "vendor", which Go reserves for vendored packages. For more help, type "gopamin new -h"`)
+		return false
+	}
+
 	if dir != "" {
 		if problem := scaffolder.TargetDirProblem(dir); problem != "" {
 			fmt.Println(problem)

@@ -63,7 +63,10 @@ To create a worker (a broker-driven service with no HTTP server) using the Kafka
 func init() {
 	newCmd.Flags().StringVarP(&name, "name", "n", "", `Name of the project, or a full module path such as github.com/you/repo.
 Characters outside A-Z a-z 0-9 . - _ become "-", so "my demo app" (quoted) becomes "my-demo-app".
-The project goes in a new folder named after the path's last element, lower-cased (github.com/you/repo gives "repo"); see --dir.`)
+It must be a module path "go mod init" accepts, with no element named "vendor".
+The project goes in a new folder named after the path's last element, lower-cased (github.com/you/repo gives "repo"); see --dir.
+The folder drops a leading ".", "-" or "_" and a ".go" ending, and adds "-app" to a name that Go's tools skip
+(github.com/you/testdata gives "testdata-app").`)
 
 	newCmd.Flags().StringVar(&dir, "dir", "", `Folder to generate the project in, instead of the one named after -n. Either a folder that
 doesn't exist yet, or one that is empty apart from .git, such as "." for the current folder.

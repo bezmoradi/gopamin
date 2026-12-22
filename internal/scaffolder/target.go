@@ -17,7 +17,8 @@ type target struct {
 }
 
 func TargetDirProblem(dir string) string {
-	info, err := os.Lstat(dir)
+	path := filepath.Clean(dir)
+	info, err := os.Lstat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return ""
@@ -28,7 +29,7 @@ func TargetDirProblem(dir string) string {
 	case !info.IsDir():
 		return fmt.Sprintf("The --dir path %q is not a folder", dir)
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(path)
 	if err != nil {
 		return err.Error()
 	}

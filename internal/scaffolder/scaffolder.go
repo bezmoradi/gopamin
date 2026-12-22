@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
@@ -80,6 +81,10 @@ func abort(t target, cause error) {
 }
 
 func generate(p *Project, gitInit bool) error {
+	if err := initGoMod(p.Name, p.Path); err != nil {
+		return err
+	}
+
 	g := &generator{p: p}
 	buildersMap[p.ProjectType](g)
 	buildCommon(g)
@@ -91,9 +96,6 @@ func generate(p *Project, gitInit bool) error {
 		if err := initGit(p.Path); err != nil {
 			return err
 		}
-	}
-	if err := initGoMod(p.Name, p.Path); err != nil {
-		return err
 	}
 	if len(g.modules) == 0 {
 		return nil
@@ -113,6 +115,10 @@ func IsValidProjectName(name string) bool {
 	}
 	first := module[0]
 	return ('a' <= first && first <= 'z') || ('A' <= first && first <= 'Z') || ('0' <= first && first <= '9')
+}
+
+func HasVendorElement(name string) bool {
+	return slices.Contains(strings.Split(ModulePath(name), "/"), "vendor")
 }
 
 func ModulePath(name string) string {

@@ -73,17 +73,18 @@ scenarios:
           equal: { $.exit_code: 0 }
 
   - id: edg-003
-    name: a name go mod init refuses, such as one ending in a slash, fails the generation after its files are written, and gopamin removes the folder
+    name: a name go mod init refuses, such as one ending in a slash, is refused with Go's reason before any project file is written, and gopamin leaves no folder
     steps:
       - id: generate
         do: cli.run
         timeout: 120s
         with: { command: new, args: [-n, "edg-${run.id}/", -t, hello-world] }
         expect:
-          equal: { $.exit_code: 1, $.timed_out: false, $.stderr_text: "" }
-          contains: { $.stdout_text: "\nError generating project: go mod init edg-${run.id}/: exit status 1\ngo: malformed module path \"edg-${run.id}/\": trailing slash\n" }
-          matches: { $.stdout_text: '(?s)cmd/edg-${run.id}/main\.go created\n.*\.golangci\.yml created\nError generating project: [^\n]*\ngo: [^\n]*\n' }
-          excludes: { $.stdout_text: successfully created }
+          equal:
+            $.exit_code: 1
+            $.timed_out: false
+            $.stdout_text: "Error generating project: go mod init edg-${run.id}/: exit status 1\ngo: malformed module path \"edg-${run.id}/\": trailing slash\n"
+            $.stderr_text: ""
       - id: work
         do: cli.run
         with: { command: work }
@@ -438,6 +439,66 @@ scenarios:
       - id: remove
         do: cli.run
         with: { command: remove, args: ["kept-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-010
+    name: --dir refuses a symbolic link to an empty folder however its path ends, and gopamin writes nothing through it
+    setup:
+      - id: seed
+        do: cli.run
+        with: { command: seed, args: ["link-${run.id}", dirlink] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "seeded dirlink link-${run.id}\n" }
+    steps:
+      - id: generate-slash
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "x-${run.id}", -t, hello-world, --dir, "link-${run.id}/"] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "The --dir folder \"link-${run.id}/\" is a symbolic link; give the folder it points to\n", $.stderr_text: "" }
+      - id: generate-slashes
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "x-${run.id}", -t, hello-world, --dir, "link-${run.id}//"] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "The --dir folder \"link-${run.id}//\" is a symbolic link; give the folder it points to\n", $.stderr_text: "" }
+      - id: generate-dot
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "x-${run.id}", -t, hello-world, --dir, "link-${run.id}/."] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "The --dir folder \"link-${run.id}/.\" is a symbolic link; give the folder it points to\n", $.stderr_text: "" }
+      - id: generate-dot-slash
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "x-${run.id}", -t, hello-world, --dir, "link-${run.id}/./"] }
+        expect:
+          equal: { $.exit_code: 1, $.timed_out: false, $.stdout_text: "The --dir folder \"link-${run.id}/./\" is a symbolic link; give the folder it points to\n", $.stderr_text: "" }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: ["link-${run.id}", "link-${run.id}-target"] }
+      - id: link
+        do: cli.run
+        with: { command: stat, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { type: symlink, link: "link-${run.id}-target", text: "" } }
+      - id: target
+        do: cli.run
+        with: { command: tree, args: ["link-${run.id}-target"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json: { exists: true, git: false, files: {} } }
+    cleanup:
+      - id: remove-link
+        do: cli.run
+        with: { command: remove, args: ["link-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-target
+        do: cli.run
+        with: { command: remove, args: ["link-${run.id}-target"] }
         expect:
           equal: { $.exit_code: 0 }
 
