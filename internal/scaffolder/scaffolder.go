@@ -16,6 +16,8 @@ import (
 	"github.com/fatih/color"
 )
 
+var outsideModulePath = regexp.MustCompile("[^a-zA-Z0-9._/]")
+
 func New(name, dir string, p Project) {
 	moduleName := ModulePath(name)
 	if dir == "" {
@@ -48,24 +50,18 @@ func New(name, dir string, p Project) {
 		demoPassword = randomToken(16)
 		hash, err := hashPassword(demoPassword)
 		if err != nil {
-			fmt.Printf("Error generating project: %v\n", err)
-			t.remove()
-			os.Exit(1)
+			abort(t, err)
 		}
 		p.Secrets.JWTSecret = randomToken(32)
 		p.Secrets.AuthPasswordHash = hash
 	}
 
 	if err := generate(&p, !t.hasGit); err != nil {
-		fmt.Printf("Error generating project: %v\n", err)
-		t.remove()
-		os.Exit(1)
+		abort(t, err)
 	}
 
 	if err := goModTidy(p.Path); err != nil {
-		fmt.Printf("Error generating project: go mod tidy failed: %v\n", err)
-		t.remove()
-		os.Exit(1)
+		abort(t, fmt.Errorf("go mod tidy failed: %w", err))
 	}
 
 	fmt.Printf("%v "+buildSuccessMessage+"\n", p.Name)
@@ -73,6 +69,14 @@ func New(name, dir string, p Project) {
 		color.Cyan("Demo login for POST /login: username \"admin\", password %q.", demoPassword)
 		color.Cyan("This is the only time the password is shown; .env keeps only its hash. Run `make hash-password` to set a new one.")
 	}
+}
+
+func abort(t target, cause error) {
+	fmt.Printf("Error generating project: %v\n", cause)
+	if err := t.remove(); err != nil {
+		fmt.Printf("Error removing the partial project in %q: %v\n", t.path, err)
+	}
+	os.Exit(1)
 }
 
 func generate(p *Project, gitInit bool) error {
@@ -112,7 +116,7 @@ func IsValidProjectName(name string) bool {
 }
 
 func ModulePath(name string) string {
-	return replaceNonAlphanumeric(name, "/")
+	return outsideModulePath.ReplaceAllString(strings.TrimSpace(name), "-")
 }
 
 func DirectoryName(name string) string {
@@ -221,22 +225,9 @@ func goModTidy(appDir string) error {
 }
 
 func goGetPackages(appDir string, modules []string) error {
-	if len(modules) == 0 {
-		return nil
-	}
 	args, err := pinned(modules)
 	if err != nil {
 		return err
 	}
 	return executeCommand("go", append([]string{"get"}, args...), appDir)
-}
-
-func replaceNonAlphanumeric(input string, exclude ...string) string {
-	var nonAlphanumericRegex *regexp.Regexp
-	if len(exclude) > 0 {
-		nonAlphanumericRegex = regexp.MustCompile("[^a-zA-Z0-9._" + exclude[0] + "]")
-	} else {
-		nonAlphanumericRegex = regexp.MustCompile("[^a-zA-Z0-9._]")
-	}
-	return nonAlphanumericRegex.ReplaceAllString(strings.TrimSpace(input), "-")
 }
