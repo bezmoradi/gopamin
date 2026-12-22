@@ -10,7 +10,7 @@ The type (`-t`) picks the project's main interface: HTML pages, JSON, GraphQL or
 
 | Flag | What it sets | Required | Options |
 |------|--------------|----------|---------|
-| `-n`, `--name` | Project name, or a full module path | Always | Any string starting with a letter or digit; characters outside `A-Z a-z 0-9 . - _` are replaced with `-`. A module path such as `github.com/you/repo` sets the `go.mod` module as written. The project's folder and its entry point, `cmd/<name>/main.go`, are both named after the path's last element in lower case (the one before it for a `/v2`-style suffix), so `-n github.com/you/repo` creates `repo/` and `go build` and `go install` name the binary `repo`. |
+| `-n`, `--name` | Project name, or a full module path | Always | A string that starts with a letter or digit and is a module path Go accepts ([Names](#names)); characters outside `A-Z a-z 0-9 . - _` are replaced with `-`. A module path such as `github.com/you/repo` sets the `go.mod` module as written. The project's folder and its entry point, `cmd/<name>/main.go`, are both named after the path's last element in lower case (the one before it for a `/v2`-style suffix), so `-n github.com/you/repo` creates `repo/` and `go build` and `go install` name the binary `repo`; [Names](#names) lists the names it changes. |
 | `-t`, `--type` | The project's main interface | Always | `hello-world`, `web-app`, `api`, `worker` |
 | `-p`, `--api-style` | The API's style | Optional for `api` only (default `rest`) | `rest`: a JSON REST API, handlers in `internal/adapters/handlers/rest`; `graphql`: a GraphQL API (graph-gophers/graphql-go, schema-first), handlers in `internal/adapters/handlers/graphql`; `grpc`: a gRPC API served by ConnectRPC (`connectrpc.com/connect/v2`) that also speaks gRPC-Web and Connect's HTTP+JSON on the same port, schema in `proto/user/v1/user.proto`, generated code in `internal/adapters/proto`, handlers in `internal/adapters/handlers/grpc` |
 | `-b`, `--broker` | Message broker: publishes a versioned event on every write and runs a consumer loop | Required for `worker`; optional for `api` and `web-app`; refused for `hello-world` | `kafka`, `rabbitmq`, `redis` |
@@ -19,9 +19,27 @@ The type (`-t`) picks the project's main interface: HTML pages, JSON, GraphQL or
 | `-o`, `--observability` | Observability | Optional for every type but `hello-world` | `otel`: OpenTelemetry traces and Go runtime metrics, exported over OTLP to a collector |
 | `-a`, `--auth` | Authentication | Optional for `api` only | `jwt`: bearer-token middleware on every route (a Connect interceptor for `grpc`) and a demo `POST /login` that issues tokens (golang-jwt/v5, HS256 with the algorithm pinned) |
 | `-s`, `--openapi` | API documentation | Optional for REST `api` only, not `graphql` or `grpc` | `swagger`: a templated `openapi.yaml` and Swagger UI at `/swagger` (swaggest/swgui) |
-| `--dir` | The folder to generate into, in place of the one named after `-n` | Optional for every type | A folder that doesn't exist yet (its parent must), or an existing one that is empty apart from `.git`, such as `.` for an empty clone of your repository. With a `.git` already there, gopamin keeps it and skips `git init`. A symbolic link or a file is refused. If generation fails, gopamin deletes what it wrote, but never the existing folder or its `.git`. |
+| `--dir` | The folder to generate into, in place of the one named after `-n` | Optional for every type | A folder that doesn't exist yet (its parent must), or an existing one that is empty apart from `.git`, such as `.` for an empty clone of your repository. With a `.git` already there, gopamin keeps it and skips `git init`. A symbolic link, also one written with a trailing slash (`link/`), or a file is refused; a link in a parent folder is followed. If generation fails, gopamin deletes what it wrote, but never the existing folder or its `.git`. |
 
 `gopamin new` refuses an invalid value or combination, a name whose folder already exists, or a `--dir` folder that holds anything but `.git`, with a one-line message and exit status 1, and writes nothing.
+
+## Names
+
+A name can start with a letter or digit and still be refused, always with exit status 1:
+
+- A path element `vendor`, in lower case, such as `github.com/you/vendor`: Go reserves it for vendored packages and wouldn't compile the project. gopamin refuses it for every type and writes nothing.
+- A module path `go mod init` refuses, such as `a//b`, `my-app/`, `a.` (an element ending in a dot), `con` or `aux.txt` (names Windows reserves), `go`, or `example.com/x/v1`. gopamin runs `go mod init` before it writes any project file, prints Go's reason, and removes the folder if it created it.
+- A module path the chosen options can't be built under, such as that of a module the project requires (`github.com/google/uuid` for an `api`) or `std`. This shows only when Go fetches the modules, after the files are written; gopamin prints Go's reason and deletes what it wrote.
+
+The folder and the entry point take the last element in lower case, with these changes; the module path keeps the name as written:
+
+| Last element | Folder |
+|---|---|
+| Starts with `.`, `-` or `_` | Without them: `github.com/you/_repo` gives `repo/` |
+| Ends in `.go` | Without it: `x.go` gives `x/` |
+| `testdata`, or `vendor` with a capital (`Vendor`), folders Go's tools skip | With `-app`: `testdata-app/` |
+| A name at the top of a generated project: `cmd`, `configs`, `internal`, `migrations`, `proto`, or a file such as `Makefile` or `LICENSE` | With `-app`: `internal-app/`. The binary is built at the project's top and `.gitignore` lists it, so it can't share a name with a folder or file there |
+| A major version such as `v2` | The element before it: `github.com/you/repo/v2` gives `repo/`; `v2` alone gives `app/` |
 
 ## What the options produce
 

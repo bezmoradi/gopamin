@@ -82,7 +82,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 1 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -265,7 +265,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -447,7 +447,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -627,7 +627,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 7 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -871,6 +871,8 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
+          contains:
+            $.stdout_text: "AUTH_PASSWORD_HASH=pbkdf2-sha256:600000:"
           excludes:
             $.stdout_text: "${demo_password}"
       - id: openapi
@@ -921,7 +923,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 18 }
             $.stderr_text: ""
     cleanup:
       - id: remove

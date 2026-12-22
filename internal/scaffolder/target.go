@@ -17,7 +17,8 @@ type target struct {
 }
 
 func TargetDirProblem(dir string) string {
-	info, err := os.Lstat(dir)
+	path := filepath.Clean(dir)
+	info, err := os.Lstat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return ""
@@ -28,7 +29,7 @@ func TargetDirProblem(dir string) string {
 	case !info.IsDir():
 		return fmt.Sprintf("The --dir path %q is not a folder", dir)
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(path)
 	if err != nil {
 		return err.Error()
 	}
@@ -48,21 +49,28 @@ func prepareTarget(path string) (target, error) {
 		return target{path: path, created: true}, nil
 	}
 	_, err := os.Lstat(filepath.Join(path, ".git"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return target{}, err
+	}
 	return target{path: path, hasGit: err == nil}, nil
 }
 
-func (t target) remove() {
+func (t target) remove() error {
 	if t.created {
-		_ = os.RemoveAll(t.path)
-		return
+		return os.RemoveAll(t.path)
 	}
-	entries, _ := os.ReadDir(t.path)
+	entries, err := os.ReadDir(t.path)
+	if err != nil {
+		return err
+	}
+	var errs []error
 	for _, e := range entries {
 		if t.hasGit && e.Name() == ".git" {
 			continue
 		}
-		_ = os.RemoveAll(filepath.Join(t.path, e.Name()))
+		errs = append(errs, os.RemoveAll(filepath.Join(t.path, e.Name())))
 	}
+	return errors.Join(errs...)
 }
 
 func gitUserName(dir string) string {

@@ -1160,6 +1160,87 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
 
+  - id: val-042
+    name: "gopamin new: an api whose module path ends in vendor, which Go would not compile, is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "github.com/acme/vendor", "-t", "api", "--dir", "ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must not have a path element named \"vendor\", which Go reserves for vendored packages. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-043
+    name: "gopamin new: a module path with vendor before its last element is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "example.com/vendor/ref-${run.id}", "-t", "web-app"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must not have a path element named \"vendor\", which Go reserves for vendored packages. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-044
+    name: "gopamin new: the name vendor is refused for a hello-world too; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "vendor", "-t", "hello-world", "--dir", "ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -n value must not have a path element named \"vendor\", which Go reserves for vendored packages. For more help, type \"gopamin new -h\"\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
   - id: val-101
     name: "gopamin new accepts -t hello-world -c github: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
     steps:

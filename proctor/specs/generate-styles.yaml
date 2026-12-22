@@ -90,7 +90,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -196,7 +196,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 12 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -345,7 +345,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -435,7 +435,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 18 }
             $.stderr_text: ""
     cleanup:
       - id: remove

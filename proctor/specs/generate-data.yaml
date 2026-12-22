@@ -185,7 +185,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -374,7 +374,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -522,7 +522,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 14 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -701,7 +701,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -868,7 +868,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -1049,7 +1049,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -1202,7 +1202,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 7 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -1346,7 +1346,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 7 }
             $.stderr_text: ""
     cleanup:
       - id: remove
@@ -1521,7 +1521,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: ""
+            $.stdout_json: { "packages": 15 }
             $.stderr_text: ""
     cleanup:
       - id: remove
