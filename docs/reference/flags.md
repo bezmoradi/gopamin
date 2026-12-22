@@ -38,6 +38,7 @@ The folder and the entry point take the last element in lower case, with these c
 | Starts with `.`, `-` or `_` | Without them: `github.com/you/_repo` gives `repo/` |
 | Ends in `.go` | Without it: `x.go` gives `x/` |
 | `testdata`, or `vendor` with a capital (`Vendor`), folders Go's tools skip | With `-app`: `testdata-app/` |
+| A name at the top of a generated project: `cmd`, `configs`, `internal`, `migrations`, `proto`, or a file such as `Makefile` or `LICENSE` | With `-app`: `internal-app/`. The binary is built at the project's top and `.gitignore` lists it, so it can't share a name with a folder or file there |
 | A major version such as `v2` | The element before it: `github.com/you/repo/v2` gives `repo/`; `v2` alone gives `app/` |
 
 ## What the options produce

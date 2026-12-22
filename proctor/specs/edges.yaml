@@ -502,6 +502,176 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
 
+  - id: edg-011
+    name: a project named after a folder every api has gets "-app" on its folder and binary, so its .gitignore doesn't ignore its own internal/, and it compiles under the module path as given
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme-${run.id}/internal", -t, api] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme-${run.id}/internal project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: made
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0 }
+          length: { $.stdout_json.entries: 1 }
+        save: { folder: "$.stdout_json.entries[0]" }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [internal-app] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["${folder}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          contains: { $.stdout_text: ['"cmd/internal-app/main.go":"file"'] }
+      - id: gitignore
+        do: cli.run
+        with: { command: read, args: ["${folder}", .gitignore] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '/internal-app\n\.env\ntest\.db\n+' }
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["${folder}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.module: "github.com/acme-${run.id}/internal" }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["${folder}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.packages: 13 }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["${folder}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: edg-012
+    name: the folder of a name Go's tools or the project itself use gets "-app", one ending in .go loses it, one starting with a dot, dash or underscore loses that, and the module path keeps the name
+    steps:
+      - id: generate-cmd
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme-${run.id}/cmd", -t, hello-world] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme-${run.id}/cmd project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: generate-testdata
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme-${run.id}/testdata", -t, hello-world] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme-${run.id}/testdata project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: generate-vendor-in-capitals
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme-${run.id}/Vendor", -t, hello-world] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme-${run.id}/Vendor project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: generate-go-ending
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme/edg-${run.id}.go", -t, hello-world] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme/edg-${run.id}.go project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: generate-leading-underscore
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: [-n, "github.com/acme/_lead-${run.id}", -t, hello-world] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "\ngithub.com/acme/_lead-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: made
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0 }
+          length: { $.stdout_json.entries: 5 }
+        save: { cmd: "$.stdout_json.entries[0]", go_ending: "$.stdout_json.entries[1]", leading: "$.stdout_json.entries[2]", testdata: "$.stdout_json.entries[3]", vendor: "$.stdout_json.entries[4]" }
+      - id: work
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [cmd-app, "edg-${run.id}", "lead-${run.id}", testdata-app, vendor-app] }
+      - id: cmd-tree
+        do: cli.run
+        with: { command: tree, args: ["${cmd}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          contains: { $.stdout_text: ['"cmd/cmd-app/main.go":"file"'] }
+      - id: testdata-tree
+        do: cli.run
+        with: { command: tree, args: ["${testdata}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          contains: { $.stdout_text: ['"cmd/testdata-app/main.go":"file"'] }
+      - id: vendor-tree
+        do: cli.run
+        with: { command: tree, args: ["${vendor}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          contains: { $.stdout_text: ['"cmd/vendor-app/main.go":"file"'] }
+      - id: go-ending-tree
+        do: cli.run
+        with: { command: tree, args: ["edg-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          contains: { $.stdout_text: ['"cmd/edg-${run.id}/main.go":"file"'] }
+      - id: leading-underscore-tree
+        do: cli.run
+        with: { command: tree, args: ["lead-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          contains: { $.stdout_text: ['"cmd/lead-${run.id}/main.go":"file"'] }
+      - id: vendor-go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["${vendor}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.module: "github.com/acme-${run.id}/Vendor" }
+    cleanup:
+      - id: remove-cmd
+        do: cli.run
+        with: { command: remove, args: ["${cmd}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-testdata
+        do: cli.run
+        with: { command: remove, args: ["${testdata}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-vendor
+        do: cli.run
+        with: { command: remove, args: ["${vendor}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-go-ending
+        do: cli.run
+        with: { command: remove, args: ["${go_ending}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: remove-leading-underscore
+        do: cli.run
+        with: { command: remove, args: ["${leading}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
 tables:
   - id: edg-t01
     name: CI, GITHUB_ACTIONS or GOPAMIN_NO_UPDATE_CHECK set to any non-empty value turns gopamin new's update check off, so it sends no request and doesn't wait for the 3 s deadline

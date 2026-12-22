@@ -8,6 +8,26 @@ import (
 
 var majorVersion = regexp.MustCompile(`^v[0-9]+$`)
 
+var ignoredByGo = []string{"testdata", "vendor"}
+
+var generatedRootEntries = []string{
+	"agents.md",
+	"buf.gen.yaml",
+	"buf.yaml",
+	"cmd",
+	"configs",
+	"docker-compose.yml",
+	"dockerfile",
+	"go.mod",
+	"go.sum",
+	"internal",
+	"license",
+	"makefile",
+	"migrations",
+	"proto",
+	"readme.md",
+}
+
 type Project struct {
 	Database      string
 	APIStyle      string
@@ -59,7 +79,7 @@ func (p Project) Binary() string {
 		if name == "" || majorVersion.MatchString(name) {
 			continue
 		}
-		if name == "vendor" || name == "testdata" {
+		if slices.Contains(ignoredByGo, name) || slices.Contains(generatedRootEntries, name) {
 			return name + "-app"
 		}
 		return name
