@@ -40,3 +40,10 @@
 -t worker -b redis -d mysql -c github
 -t hello-world -c github
 -t api -p rest
+-t api -d postgres -b kafka
+-t api -p graphql -d mysql
+-t api -p mcp -d sqlite -b redis -o otel -a jwt --audit
+-t web-app -d mongodb
+-t web-app -b redis
+-t worker -b rabbitmq -d postgres
+-t api -d postgres -o otel

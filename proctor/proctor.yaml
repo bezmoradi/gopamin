@@ -69,6 +69,13 @@ drivers:
           targets: [projects]
           extra_args: 2
           env: [GOPAMIN_PROCTOR_HOME]
+        generate-rules:
+          program: proctor/env/generate-rules.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 1
+          env: [GOPAMIN_PROCTOR_HOME]
         generate-env:
           program: proctor/env/generate-env.sh
           dir: proctor

@@ -1217,6 +1217,21 @@ scenarios:
             $.exit_code: 0
             $.stdout_json: { "packages": 7 }
             $.stderr_text: ""
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["wk-kafka-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [brokers, cmd, configs, events, loggers, shared, user-domain]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["wk-kafka-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## Events\n" }
     cleanup:
       - id: remove
         do: cli.run
