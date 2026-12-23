@@ -76,6 +76,10 @@ More combinations:
 - [Flags](docs/reference/flags.md): every flag of `gopamin new`, its options, and the rules between them.
 - [Development](docs/development.md): build Gopamin from source, check a change, and release it.
 
+## Contributing
+
+We accept issues, not pull requests. Report a bug or suggest an idea or an improvement in an issue, and we analyze it and make the change ourselves: [CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
 ## Author
 
 This project is maintained by [Bez Moradi](https://github.com/bezmoradi).
