@@ -192,7 +192,7 @@ func Serve(ctx context.Context, cfg configs.Config, app {{if .IsGRPC}}userv1.Use
 
 	select {
 	case err := <-serveErr:
-		return err
+		return fmt.Errorf("cannot serve on port %s (`PORT` in .env sets it): %w", port, err)
 	case <-ctx.Done():
 	}
 

@@ -56,7 +56,7 @@ func New(cfg configs.Database) (*Repository, error) {
 	bootstrap.SslOpts = sslOptions
 	bootstrapSession, err := bootstrap.CreateSession()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot reach Cassandra (`make docker-up` starts the local one): %w", err)
 	}
 	if err := bootstrapSession.Query(
 		fmt.Sprintf(

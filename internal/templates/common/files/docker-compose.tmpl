@@ -76,7 +76,7 @@ services:
     # new volume, like a missing bind directory, owned by root.
     user: root
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${DYNAMODB_PORT}:8000"
     volumes:
       - dynamodb_volume:/home/dynamodblocal/data
     healthcheck:
@@ -155,8 +155,8 @@ services:
     volumes:
       - ./configs/otel-collector.yaml:/etc/otel/config.yaml
     ports:
-      - "127.0.0.1:4317:4317" # OTLP gRPC
-      - "127.0.0.1:4318:4318" # OTLP HTTP
+      - "127.0.0.1:${COLLECTOR_GRPC_PORT}:4317" # OTLP gRPC
+      - "127.0.0.1:${COLLECTOR_HTTP_PORT}:4318" # OTLP HTTP
 {{- end}}
 {{- if or (eq .Database "postgres") (eq .Database "mysql") (eq .Database "mongodb") (eq .Database "cassandra") (eq .Database "dynamodb") (eq .Broker "redis") (eq .Broker "rabbitmq")}}
 

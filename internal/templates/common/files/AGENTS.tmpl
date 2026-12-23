@@ -210,7 +210,7 @@ What has spans, and what doesn't:
 - `DYNAMODB_REGION`; `DYNAMODB_URL` for DynamoDB Local (remove it for AWS); `DYNAMODB_ACCESS_KEY_ID` and `DYNAMODB_SECRET_ACCESS_KEY`, both or neither (neither uses the AWS default credential chain).
 {{- end}}
 {{- if and $hasRealDB (ne .Database "sqlite") (ne .Database "dynamodb")}}
-  Percent-encode reserved characters in a password.{{if ne .Database "cassandra"}} The other `{{if eq .Database "mysql"}}MYSQL{{else if eq .Database "mongodb"}}MONGODB{{else}}POSTGRES{{end}}_*` keys configure only the compose container; keep the URL in step with them.{{end}}
+  Percent-encode reserved characters in a password.{{if ne .Database "cassandra"}} The other `{{if eq .Database "mysql"}}MYSQL{{else if eq .Database "mongodb"}}MONGODB{{else}}POSTGRES{{end}}_*` keys configure only the compose container; the URL takes its port from {{if eq .Database "mysql"}}`MYSQL_PORT`{{else if eq .Database "mongodb"}}`MONGODB_PORT`{{else}}`POSTGRES_PORT`{{end}} and must match the rest.{{end}}
 {{- end}}
 {{- if eq .Broker "kafka"}}
 - `KAFKA_BROKER`, `KAFKA_TOPIC`, `KAFKA_GROUP_ID`, `KAFKA_TLS` (`true` for a cluster that requires TLS).
@@ -220,7 +220,7 @@ What has spans, and what doesn't:
 - `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_STREAM`, `REDIS_GROUP` (this service's consumer group), `REDIS_TLS` (`true` for a server that requires TLS).
 {{- end}}
 {{- if .Auth}}
-- `JWT_SECRET` (at least 32 bytes), `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_TTL` (default `15m`), `AUTH_USERS` (comma-separated `<name>=<hash>`; `make hash-password` prints a hash).
+- `JWT_SECRET` (at least 32 bytes; the `.env.example` placeholder is refused), `JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_TTL` (default `15m`), `AUTH_USERS` (comma-separated `<name>=<hash>`; `make hash-password` prints a hash).
 {{- end}}
 {{- if .Observability}}
 - `OTEL_*`, read by the OpenTelemetry SDK itself, not by `configs`.
@@ -283,7 +283,7 @@ Pages: `GET /users` (paginated with a `Next` link, and a form to add a user) and
 
 Lists are cursor-paginated: {{if $isGrpc}}`page_size`{{else}}`limit`{{end}} defaults to 20 and is capped at 100, and the {{if $isGrpc}}page token{{else}}cursor{{end}} is opaque. Cassandra and DynamoDB can return a last {{if $isGrpc}}`next_page_token`{{else}}cursor{{end}} whose page is empty, so page until there is none.
 
-`/healthz` (liveness) and `/readyz` (readiness{{if or $hasRealDB $hasBroker}}: pings the {{if $hasRealDB}}database{{end}}{{if and $hasRealDB $hasBroker}} and the {{end}}{{if $hasBroker}}broker{{end}}{{end}}){{if $isGrpc}}, and the gRPC health service `grpc.health.v1.Health` (the same checks: `SERVING` or `NOT_SERVING`) and reflection,{{end}} sit outside the middleware chain{{if .OpenAPI}}, as do `/openapi.yaml` and `/swagger/`{{end}}. The chain in `cmd/{{.Binary}}/server`: recover, request log, CORS, cross-origin protection, 1 MiB body cap{{if and .Auth (not $isGrpc)}}, bearer token{{end}}{{if and (eq .ProjectType "api") (not $isGrpc)}}, JSON-only writes{{end}}, 10 s timeout; security headers wrap everything.
+`/healthz` (liveness) and `/readyz` (readiness{{if or $hasRealDB $hasBroker}}: pings the {{if $hasRealDB}}database{{end}}{{if and $hasRealDB $hasBroker}} and the {{end}}{{if $hasBroker}}broker{{end}}{{end}}{{if and .IsRelational (ne .Database "sqlite")}}, and fails while a table the app uses is missing{{end}}){{if $isGrpc}}, and the gRPC health service `grpc.health.v1.Health` (the same checks: `SERVING` or `NOT_SERVING`) and reflection,{{end}} sit outside the middleware chain{{if .OpenAPI}}, as do `/openapi.yaml` and `/swagger/`{{end}}. The chain in `cmd/{{.Binary}}/server`: recover, request log, CORS, cross-origin protection, 1 MiB body cap{{if and .Auth (not $isGrpc)}}, bearer token{{end}}{{if and (eq .ProjectType "api") (not $isGrpc)}}, JSON-only writes{{end}}, 10 s timeout; security headers wrap everything.
 {{- if .OpenAPI}} `internal/adapters/api/openapi.yaml` is written by hand: change it with the routes.{{end}}
 {{- end}}
 {{- if .Auth}}
@@ -309,6 +309,7 @@ Each service reads with its own {{if eq .Broker "rabbitmq"}}queue{{else}}consume
 
 ```bash
 {{- if .HasCompose}}
+make dev            # everything below up to make run, in order
 make docker-up      # start {{.ComposeServices}} and wait until healthy
 {{- end}}
 {{- if and .IsRelational (ne .Database "sqlite")}}
@@ -329,7 +330,7 @@ make docker-down-rm-vol
 
 Run `make check` before committing.{{if .CI}} CI runs the same checks.{{end}}{{if eq .Database "sqlite"}} The SQLite adapter applies the migrations itself at startup.{{end}}
 
-The `Dockerfile` builds a non-root distroless image without `.env`: `docker build -t {{.Binary}} .`, then `docker run --env-file .env{{if $hasHTTP}} -p 127.0.0.1:8080:8080{{end}} {{.Binary}}`.{{if .HasCompose}} In a container `localhost` is the container itself: join the compose network (`--network <directory>_default`) and reach each service by its compose name{{$sep := ": "}}{{if eq .Database "postgres"}}{{$sep}}host `psql:5432` in `POSTGRES_URL`{{$sep = ", "}}{{else if eq .Database "mysql"}}{{$sep}}host `mysql:3306` in `MYSQL_URL`{{$sep = ", "}}{{else if eq .Database "mongodb"}}{{$sep}}host `mongo:27017` in `MONGODB_URI`{{$sep = ", "}}{{else if eq .Database "cassandra"}}{{$sep}}host `cassandra:9042` in `CASSANDRA_URL`{{$sep = ", "}}{{else if eq .Database "dynamodb"}}{{$sep}}`DYNAMODB_URL=http://dynamodb:8000`{{$sep = ", "}}{{end}}{{if eq .Broker "kafka"}}{{$sep}}`KAFKA_BROKER=kafka:19092` (the listener Kafka advertises on the compose network){{$sep = ", "}}{{else if eq .Broker "rabbitmq"}}{{$sep}}`RABBITMQ_HOST=rabbitmq`{{$sep = ", "}}{{else if eq .Broker "redis"}}{{$sep}}`REDIS_HOST=redis`{{$sep = ", "}}{{end}}{{if .Observability}}{{$sep}}`OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317`{{end}}.{{end}}{{if eq .Database "sqlite"}} SQLite stays a file inside the container (`SQLITE_DB_URL`), so mount a volume there to keep it.{{end}}
+The `Dockerfile` builds a non-root distroless image without `.env`: `docker build -t {{.Binary}} .`, then `docker run --env-file .env{{if $hasHTTP}} -p 127.0.0.1:8080:8080{{end}} {{.Binary}}`.{{if .HasCompose}} In a container `localhost` is the container itself, and `docker run --env-file` doesn't expand the `${..._PORT}` references in `.env`, so pass these with `-e`: join the compose network (`--network <directory>_default`) and reach each service by its compose name{{$sep := ": "}}{{if eq .Database "postgres"}}{{$sep}}host `psql:5432` in `POSTGRES_URL`{{$sep = ", "}}{{else if eq .Database "mysql"}}{{$sep}}host `mysql:3306` in `MYSQL_URL`{{$sep = ", "}}{{else if eq .Database "mongodb"}}{{$sep}}host `mongo:27017` in `MONGODB_URI`{{$sep = ", "}}{{else if eq .Database "cassandra"}}{{$sep}}host `cassandra:9042` in `CASSANDRA_URL`{{$sep = ", "}}{{else if eq .Database "dynamodb"}}{{$sep}}`DYNAMODB_URL=http://dynamodb:8000`{{$sep = ", "}}{{end}}{{if eq .Broker "kafka"}}{{$sep}}`KAFKA_BROKER=kafka:19092` (the listener Kafka advertises on the compose network){{$sep = ", "}}{{else if eq .Broker "rabbitmq"}}{{$sep}}`RABBITMQ_HOST=rabbitmq`{{$sep = ", "}}{{else if eq .Broker "redis"}}{{$sep}}`REDIS_HOST=redis`{{$sep = ", "}}{{end}}{{if .Observability}}{{$sep}}`OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317`{{end}}.{{end}}{{if eq .Database "sqlite"}} SQLite stays a file inside the container (`SQLITE_DB_URL`), so mount a volume there to keep it.{{end}}
 
 ## Adding a feature
 

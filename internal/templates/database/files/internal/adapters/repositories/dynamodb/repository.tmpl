@@ -60,7 +60,7 @@ func New(settings configs.Database) (*Repository, error) {
 		}
 	})}
 	if err := r.ensureTable(ctx); err != nil {
-		return nil, fmt.Errorf("cannot reach DynamoDB: %w", err)
+		return nil, fmt.Errorf("cannot reach DynamoDB (`make docker-up` starts the local one): %w", err)
 	}
 
 	return r, nil

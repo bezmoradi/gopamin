@@ -131,7 +131,7 @@ type MCP struct {
 {{- end}}
 
 func Load() (Config, error) {
-	loadDotEnv()
+	foundDotEnv := loadDotEnv()
 
 	var l loader
 	var cfg Config
@@ -151,6 +151,9 @@ func Load() (Config, error) {
 	cfg.MCP = l.mcp({{if .Auth}}cfg.Auth.Users{{end}})
 {{- end}}
 	if len(l.problems) > 0 {
+		if !foundDotEnv {
+			l.errorf("there is no .env file: to run locally, copy .env.example to .env and replace every change-me value")
+		}
 		return Config{}, fmt.Errorf("invalid configuration (.env or the environment): %s", strings.Join(l.problems, "; "))
 	}
 	return cfg, nil
@@ -291,6 +294,9 @@ func (l *loader) auth() Auth {
 	if n := len(a.Secret); n > 0 && n < minSecretLen {
 		l.errorf("JWT_SECRET must be at least %d bytes", minSecretLen)
 	}
+	if strings.HasPrefix(a.Secret, "change-me") {
+		l.errorf("JWT_SECRET is the public example value, so anyone could forge a login: set a random one, such as the output of `openssl rand -hex 32`")
+	}
 	ttl, err := time.ParseDuration(l.optional("JWT_TTL", "15m"))
 	if err != nil || ttl <= 0 {
 		l.errorf("JWT_TTL is not a positive duration such as 15m")
@@ -402,11 +408,12 @@ func (l *loader) url(key, value string, schemes ...string) *url.URL {
 }
 {{- end}}
 
-func loadDotEnv() {
+func loadDotEnv() bool {
+	found := false
 	if rootDir, err := findRootDir(); err == nil {
-		_ = godotenv.Load(filepath.Join(rootDir, ".env"))
+		found = godotenv.Load(filepath.Join(rootDir, ".env")) == nil
 	}
-	_ = godotenv.Load()
+	return godotenv.Load() == nil || found
 }
 
 func findRootDir() (string, error) {

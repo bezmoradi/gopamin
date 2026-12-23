@@ -46,7 +46,7 @@ func New(cfg configs.Broker) (*Broker, error) {
 	}
 	connection, err := amqp.DialConfig(address.String(), config)
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach RabbitMQ: %w", err)
+		return nil, fmt.Errorf("cannot reach RabbitMQ (`make docker-up` starts the local one): %w", err)
 	}
 
 	b := &Broker{connection: connection, exchange: cfg.Exchange, queue: cfg.Queue, deadQueue: cfg.Queue + "-dlq"}

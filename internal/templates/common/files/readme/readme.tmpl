@@ -3,23 +3,34 @@
 Here is the guide on how to use the **{{.Name}}** project.
 
 ## Run The App
+{{- if .HasCompose}}
 
-By default, a `Makefile` is added to this project which can be used for running most-used commands. To run this app using the `make` tool, run the following command in the terminal:
+With Docker running, one command starts the services in `docker-compose.yml`, waits until they are healthy, {{if and .IsRelational (ne .Database "sqlite")}}applies the database migrations, {{end}}and runs the app:
+
+```text
+$ make dev
+```
+
+Ctrl+C stops the app and leaves the services running; `make docker-down` stops them. The same steps one at a time are `make docker-up`, {{if and .IsRelational (ne .Database "sqlite")}}`make migrate-up` {{end}}and `make run`.
+{{- else}}
 
 ```text
 $ make run
 ```
 
-You can also use the `go run` command in order to run your app as follows:
-
-```text
-$ go run ./cmd/{{.Binary}}
-```
+It runs `go run ./cmd/{{.Binary}}`.
+{{- end}}
 
 The entry point, `cmd/{{.Binary}}/main.go`, sits in a folder named after the project, so `go build ./cmd/{{.Binary}}` and `go install ./cmd/{{.Binary}}` produce a binary called `{{.Binary}}`.
 {{- if ne .ProjectType "hello-world"}}
 
 The app reads its settings from `.env` (a variable set in the environment wins) and checks them all at startup: when one is missing or malformed, it stops with one error that names every such key.
+
+Git ignores `.env`, because it holds secrets, so a fresh clone has none. Whoever clones the project copies `.env.example` to `.env` and replaces every `change-me` value{{if .Auth}} (`make hash-password` prints the hashes for `AUTH_USERS`){{end}}.
+{{- if or .HasHTTP .HasCompose}}
+
+If a port is taken, for example by another project, change it in `.env`: each `*PORT` key there is the only place that port is set.
+{{- end}}
 
 To run it as a container instead, build the image and pass `.env` at run time{{if .HasCompose}}; the "Commands" section of `AGENTS.md` covers reaching the compose services from the container{{end}}:
 

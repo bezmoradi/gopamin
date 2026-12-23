@@ -193,13 +193,18 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_json:
-              services:
-                otel-collector:
-                  image: "otel/opentelemetry-collector-contrib:0.166.0"
-                  command: ["--config=/etc/otel/config.yaml"]
-                  volumes: ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
-                  ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+            "$.stdout_json.services['otel-collector'].image": "otel/opentelemetry-collector-contrib:0.166.0"
+            "$.stdout_json.services['otel-collector'].command": ["--config=/etc/otel/config.yaml"]
+            "$.stdout_json.services['otel-collector'].volumes": ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
+          keys:
+            $.stdout_json: ["services"]
+            $.stdout_json.services: ["otel-collector"]
+            "$.stdout_json.services['otel-collector']": ["image", "command", "volumes", "ports"]
+          length:
+            "$.stdout_json.services['otel-collector'].ports": 2
+          matches:
+            "$.stdout_json.services['otel-collector'].ports[0]": "127\\.0\\.0\\.1:\\$\\{COLLECTOR_GRPC_PORT\\}:4317"
+            "$.stdout_json.services['otel-collector'].ports[1]": "127\\.0\\.0\\.1:\\$\\{COLLECTOR_HTTP_PORT\\}:4318"
       - id: collector
         do: cli.run
         with: { command: generate-yaml, args: ["api-otel-${run.id}", "configs/otel-collector.yaml"] }
@@ -225,8 +230,9 @@ scenarios:
             $.stdout_json.PROJECT_NAME: "api-otel-${run.id}"
             $.stdout_json.PORT: "8080"
             $.stdout_json.CORS_ALLOWED_ORIGINS: ""
+            $.stdout_json.COLLECTOR_GRPC_PORT: "4317"
+            $.stdout_json.COLLECTOR_HTTP_PORT: "4318"
             $.stdout_json.OTEL_SERVICE_NAME: "api-otel-${run.id}"
-            $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4317"
             $.stdout_json.OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=development"
             $.stdout_json.OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
             $.stdout_json.OTEL_TRACES_SAMPLER_ARG: "1.0"
@@ -236,10 +242,14 @@ scenarios:
               - "PORT"
               - "CORS_ALLOWED_ORIGINS"
               - "OTEL_SERVICE_NAME"
+              - "COLLECTOR_GRPC_PORT"
+              - "COLLECTOR_HTTP_PORT"
               - "OTEL_EXPORTER_OTLP_ENDPOINT"
               - "OTEL_RESOURCE_ATTRIBUTES"
               - "OTEL_TRACES_SAMPLER"
               - "OTEL_TRACES_SAMPLER_ARG"
+          matches:
+            $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:\\$\\{COLLECTOR_GRPC_PORT\\}"
       - id: makefile
         do: cli.run
         with: { command: generate-make, args: ["api-otel-${run.id}"] }
@@ -251,6 +261,7 @@ scenarios:
               - "lint"
               - "arch-check"
               - "check"
+              - "dev"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -383,12 +394,11 @@ scenarios:
             "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR": 1
             "$.stdout_json.services['kafka'].environment.KAFKA_TRANSACTION_STATE_LOG_MIN_ISR": 1
             "$.stdout_json.services['kafka'].environment.KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS": 0
-            "$.stdout_json.services['otel-collector']":
-              image: "otel/opentelemetry-collector-contrib:0.166.0"
-              command: ["--config=/etc/otel/config.yaml"]
-              volumes: ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
-              ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+            "$.stdout_json.services['otel-collector'].image": "otel/opentelemetry-collector-contrib:0.166.0"
+            "$.stdout_json.services['otel-collector'].command": ["--config=/etc/otel/config.yaml"]
+            "$.stdout_json.services['otel-collector'].volumes": ["./configs/otel-collector.yaml:/etc/otel/config.yaml"]
           keys:
+            "$.stdout_json.services['otel-collector']": ["image", "command", "volumes", "ports"]
             $.stdout_json: ["services"]
             $.stdout_json.services: ["kafka", "otel-collector"]
             "$.stdout_json.services['kafka']": ["image", "ports", "environment", "healthcheck"]
@@ -406,8 +416,12 @@ scenarios:
               - "KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS"
               - "KAFKA_ADVERTISED_LISTENERS"
           matches:
+            "$.stdout_json.services['otel-collector'].ports[0]": "127\\.0\\.0\\.1:\\$\\{COLLECTOR_GRPC_PORT\\}:4317"
+            "$.stdout_json.services['otel-collector'].ports[1]": "127\\.0\\.0\\.1:\\$\\{COLLECTOR_HTTP_PORT\\}:4318"
             "$.stdout_json.services['kafka'].ports[0]": "127\\.0\\.0\\.1:\\$\\{KAFKA_PORT\\}:9092"
             "$.stdout_json.services['kafka'].environment.KAFKA_ADVERTISED_LISTENERS": "PLAINTEXT://localhost:\\$\\{KAFKA_PORT\\},DOCKER://kafka:19092"
+          length:
+            "$.stdout_json.services['otel-collector'].ports": 2
       - id: env
         do: cli.run
         with: { command: generate-env, args: ["wk-otel-${run.id}"] }
@@ -415,13 +429,13 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.PROJECT_NAME: "wk-otel-${run.id}"
-            $.stdout_json.KAFKA_BROKER: "localhost:9092"
             $.stdout_json.KAFKA_PORT: "9092"
             $.stdout_json.KAFKA_TOPIC: "wk-otel-${run.id}-users"
             $.stdout_json.KAFKA_GROUP_ID: "wk-otel-${run.id}"
             $.stdout_json.KAFKA_TLS: "false"
+            $.stdout_json.COLLECTOR_GRPC_PORT: "4317"
+            $.stdout_json.COLLECTOR_HTTP_PORT: "4318"
             $.stdout_json.OTEL_SERVICE_NAME: "wk-otel-${run.id}"
-            $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:4317"
             $.stdout_json.OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=development"
             $.stdout_json.OTEL_TRACES_SAMPLER: "parentbased_traceidratio"
             $.stdout_json.OTEL_TRACES_SAMPLER_ARG: "1.0"
@@ -434,10 +448,15 @@ scenarios:
               - "KAFKA_GROUP_ID"
               - "KAFKA_TLS"
               - "OTEL_SERVICE_NAME"
+              - "COLLECTOR_GRPC_PORT"
+              - "COLLECTOR_HTTP_PORT"
               - "OTEL_EXPORTER_OTLP_ENDPOINT"
               - "OTEL_RESOURCE_ATTRIBUTES"
               - "OTEL_TRACES_SAMPLER"
               - "OTEL_TRACES_SAMPLER_ARG"
+          matches:
+            $.stdout_json.KAFKA_BROKER: "localhost:\\$\\{KAFKA_PORT\\}"
+            $.stdout_json.OTEL_EXPORTER_OTLP_ENDPOINT: "http://localhost:\\$\\{COLLECTOR_GRPC_PORT\\}"
       - id: gofmt
         do: cli.run
         with: { command: generate-gofmt, args: ["wk-otel-${run.id}"] }
@@ -772,5 +791,70 @@ scenarios:
       - id: remove
         do: cli.run
         with: { command: remove, args: ["api-audit-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+  - id: gen-075
+    name: an api project with -a jwt refuses to start without a .env and names .env.example, refuses the public JWT_SECRET of .env.example, and with its generated .env gets as far as listening, where a taken port names PORT
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "start-jwt-${run.id}", "-t", "api", "-a", "jwt"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "start-jwt-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: no-env
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-start, args: ["start-jwt-${run.id}", "none"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.timed_out: false
+          contains:
+            $.stdout_text:
+              - 'JWT_SECRET is not set'
+              - 'there is no .env file: to run locally, copy .env.example to .env and replace every change-me value'
+      - id: example-secret
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-start, args: ["start-jwt-${run.id}", "example"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.timed_out: false
+          contains:
+            $.stdout_text:
+              - 'JWT_SECRET is the public example value, so anyone could forge a login'
+          excludes:
+            $.stdout_text:
+              - 'there is no .env file'
+              - 'is not set'
+              - 'The API is accessible'
+      - id: port-taken
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-start, args: ["start-jwt-${run.id}", "generated", "PORT=busy"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.timed_out: false
+          contains:
+            $.stdout_text:
+              - 'cannot serve on port '
+              - '`PORT` in .env sets it'
+              - 'address already in use'
+          excludes:
+            $.stdout_text:
+              - 'JWT_SECRET'
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["start-jwt-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }

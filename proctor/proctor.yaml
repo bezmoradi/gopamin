@@ -112,6 +112,14 @@ drivers:
           extra_args: 1
           env: [GOPAMIN_PROCTOR_HOME]
           timeout: 180s
+        generate-start:
+          program: proctor/env/generate-start.sh
+          dir: proctor
+          kind: observe
+          targets: [projects]
+          extra_args: 3
+          env: [GOPAMIN_PROCTOR_HOME]
+          timeout: 180s
         remove:
           program: proctor/env/remove.sh
           kind: act
