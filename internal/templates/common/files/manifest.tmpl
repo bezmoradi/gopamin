@@ -1,0 +1,9 @@
+{
+  "generator": "gopamin",
+  "version": "{{.Generator}}",
+  "flags": {
+{{- range $i, $flag := .Flags}}{{if $i}},{{end}}
+    "{{index $flag 0}}": "{{index $flag 1}}"
+{{- end}}
+  }
+}

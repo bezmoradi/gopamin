@@ -1,20 +1,30 @@
-{{- /* event_id (worker only) lets InsertOnce record a consumed event once. */ -}}
+{{- /* event_id (worker only) lets InsertOnce record a consumed event once; owner_id (-a jwt) scopes every query to its owner. MySQL compares text case-insensitively unless the collation says otherwise, so owner_id is binary there. */ -}}
 {{if eq .Database "postgres" -}}
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(100){{if eq .ProjectType "worker"}},
+    name VARCHAR(100){{if .Auth}},
+    owner_id VARCHAR(255) NOT NULL{{end}}{{if eq .ProjectType "worker"}},
     event_id VARCHAR(36) UNIQUE{{end}}
 );
+{{- if .Auth}}
+CREATE INDEX IF NOT EXISTS users_owner_id ON users (owner_id, id);
+{{- end}}
 {{- else if eq .Database "sqlite" -}}
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT{{if eq .ProjectType "worker"}},
+    name TEXT{{if .Auth}},
+    owner_id TEXT NOT NULL{{end}}{{if eq .ProjectType "worker"}},
     event_id TEXT UNIQUE{{end}}
 );
+{{- if .Auth}}
+CREATE INDEX IF NOT EXISTS users_owner_id ON users (owner_id, id);
+{{- end}}
 {{- else -}}
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    name VARCHAR(100){{if eq .ProjectType "worker"}},
+    name VARCHAR(100){{if .Auth}},
+    owner_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+    INDEX users_owner_id (owner_id, id){{end}}{{if eq .ProjectType "worker"}},
     event_id VARCHAR(36) UNIQUE{{end}}
 );
 {{- end}}

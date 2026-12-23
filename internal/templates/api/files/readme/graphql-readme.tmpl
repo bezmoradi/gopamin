@@ -15,7 +15,7 @@ curl --location 'http://localhost:8080/graphql' \
 {{if .Auth}}
 ### Authentication
 
-`POST /graphql` requires a JWT **bearer token** — without one you get `401`. Get a token from `POST /login`, then send it as `Authorization: Bearer <JWT>` (as shown above). The username is `AUTH_USERNAME` in `.env`; the password was printed once when the project was generated, and `.env` keeps only its hash (`AUTH_PASSWORD_HASH`). To set a new password, run `make hash-password` and put its output in `.env`.
+`POST /graphql` requires a JWT **bearer token** — without one you get `401`. Get a token from `POST /login`, then send it as `Authorization: Bearer <JWT>` (as shown above). There are two users, `admin` and `demo`; their passwords were printed once when the project was generated, and `.env` keeps only their hashes (`AUTH_USERS`). To set a new password, run `make hash-password` and put its output there. Each user sees and changes only the users it created: another one's answer is `user not found`.
 
 ```text
 curl --location 'http://localhost:8080/login' --header 'Content-Type: application/json' \
@@ -30,7 +30,7 @@ The server refuses to start when a `JWT_*`/`AUTH_*` value is missing, too short 
 - **List users** — cursor-paginated. `users` returns a `UserPage { items, next_cursor }`; pass `limit` (default `20`, max `100`) and a `cursor` from a previous page:
   `{ users(limit: 20, cursor: "") { items { id name } next_cursor } }`
 - **Fetch one:** `{ user(id: "<USER_ID>") { id name } }`
-- **Create:** `mutation { create(name: "John Doe") }` — returns the new user's id
+- **Create:** `mutation { create(name: "John Doe") }` — returns the new user's id{{if .Transactional}}. Add `idempotencyKey: "<UUID>"` to make it safe to retry: the same key and name within 24 hours return the first user's id{{end}}
 - **Update:** `mutation { update(id: "<USER_ID>", name: "Jane Doe") { id name } }` — returns the updated user
 - **Delete:** `mutation { delete(id: "<USER_ID>") }` — returns `true`
 

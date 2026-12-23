@@ -55,7 +55,7 @@ paths:
           description: Missing or invalid bearer token.
 {{- end}}
         '500':
-          description: Datastore failure{{- if .PublishesEvents}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
+          description: Datastore failure{{- if .PublishesDirectly}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
           content:
             application/json:
               schema:
@@ -66,6 +66,19 @@ paths:
 {{- if .Auth}}
       security:
         - bearerAuth: []
+{{- end}}
+{{- if .Transactional}}
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: >-
+            Makes the request safe to retry: the same key and name within 24 hours
+            return the first user's id. Visible ASCII characters only.
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
 {{- end}}
       requestBody:
         required: true
@@ -81,13 +94,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/CreateResponse'
         '400':
-          description: Malformed request body.
+          description: Malformed request body{{if .Transactional}} or idempotency key{{end}}.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Validation failure (empty or over-long name).
+          description: Validation failure (empty or over-long name){{if .Transactional}}, or an idempotency key already used with another name{{end}}.
           content:
             application/json:
               schema:
@@ -97,7 +110,7 @@ paths:
           description: Missing or invalid bearer token.
 {{- end}}
         '500':
-          description: Datastore failure{{- if .PublishesEvents}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
+          description: Datastore failure{{- if .PublishesDirectly}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
           content:
             application/json:
               schema:
@@ -124,7 +137,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserResponse'
         '404':
-          description: User not found.
+          description: User not found{{if .Auth}}, or it belongs to another user{{end}}.
           content:
             application/json:
               schema:
@@ -134,7 +147,7 @@ paths:
           description: Missing or invalid bearer token.
 {{- end}}
         '500':
-          description: Datastore failure{{- if .PublishesEvents}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
+          description: Datastore failure{{- if .PublishesDirectly}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
           content:
             application/json:
               schema:
@@ -166,7 +179,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: User not found.
+          description: User not found{{if .Auth}}, or it belongs to another user{{end}}.
           content:
             application/json:
               schema:
@@ -182,7 +195,7 @@ paths:
           description: Missing or invalid bearer token.
 {{- end}}
         '500':
-          description: Datastore failure{{- if .PublishesEvents}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
+          description: Datastore failure{{- if .PublishesDirectly}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
           content:
             application/json:
               schema:
@@ -202,7 +215,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
         '404':
-          description: User not found.
+          description: User not found{{if .Auth}}, or it belongs to another user{{end}}.
           content:
             application/json:
               schema:
@@ -212,7 +225,7 @@ paths:
           description: Missing or invalid bearer token.
 {{- end}}
         '500':
-          description: Datastore failure{{- if .PublishesEvents}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
+          description: Datastore failure{{- if .PublishesDirectly}}, or `Event publish failure` when the write landed but its event did not reach the broker (the row is committed; a retry duplicates it){{- end}}.
           content:
             application/json:
               schema:

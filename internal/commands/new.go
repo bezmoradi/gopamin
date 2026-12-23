@@ -19,6 +19,7 @@ var (
 	observability string
 	auth          string
 	openapi       string
+	audit         bool
 )
 
 var newCmd = &cobra.Command{
@@ -34,6 +35,8 @@ To create a GraphQL API with MongoDB integration, run the following command:
  gopamin new -n HelloWorld -t api -p graphql -d mongodb
 To create a gRPC API with PostgreSQL integration, run the following command:
  gopamin new -n HelloWorld -t api -p grpc -d postgres
+To create an MCP server for coding agents with SQLite and authentication, run the following command:
+ gopamin new -n HelloWorld -t api -p mcp -d sqlite -a jwt
 To create a worker (a broker-driven service with no HTTP server) using the Kafka message broker, run the following command:
  gopamin new -n HelloWorld -t worker -b kafka`,
 	Use:   "new",
@@ -56,6 +59,8 @@ To create a worker (a broker-driven service with no HTTP server) using the Kafka
 			Observability: observability,
 			Auth:          auth,
 			OpenAPI:       openapi,
+			Audit:         audit,
+			Generator:     VERSION,
 		})
 	},
 }
@@ -76,14 +81,16 @@ wrote but leaves the folder and its .git.`)
 	newCmd.Flags().StringVarP(&projectType, "type", "t", "", `Type of the project. Available types are:
  - hello-world (A plain main.go that logs one line with log/slog; takes no -p, -b or -d).
  - web-app (A server-rendered HTML app on Go's net/http. "-d" is optional).
- - api (An API on Go's net/http: REST, GraphQL or gRPC; see "-p". "-d" is optional).
+ - api (An API on Go's net/http: REST, GraphQL, gRPC or MCP; see "-p". "-d" is optional).
  - worker (A broker-driven service with no HTTP server. Requires the "-b" flag).`)
 
 	newCmd.Flags().StringVarP(&apiStyle, "api-style", "p", "", `The style of an "api" project. Optional (default "rest"); not allowed for other types. Available values are:
  - rest (a JSON REST API; handlers in internal/adapters/handlers/rest)
  - graphql (a GraphQL API; handlers in internal/adapters/handlers/graphql)
  - grpc (a gRPC API served by ConnectRPC: gRPC, gRPC-Web and Connect JSON on one port;
-   schema in proto/, handlers in internal/adapters/handlers/grpc)`)
+   schema in proto/, handlers in internal/adapters/handlers/grpc)
+ - mcp (a Model Context Protocol server: tools for coding agents over streamable HTTP or
+   stdio; handlers in internal/adapters/handlers/mcp)`)
 
 	newCmd.Flags().StringVarP(&broker, "broker", "b", "", `The message broker. Required for the "worker" type; optional for "api"/"web-app" (adds a producer on writes + a consumer loop alongside the HTTP server). Available values are:
  - kafka
@@ -105,19 +112,23 @@ The pipeline runs build, "make lint", and "make arch-check".`)
 
 	newCmd.Flags().StringVarP(&observability, "observability", "o", "", `Optional observability stack to generate (for "api", "web-app", and "worker"). Available values are:
  - otel (OpenTelemetry: traces + Go runtime metrics, OTLP export to a collector; HTTP
-   request spans for api/web-app, RPC spans for a grpc api, a per-message span for a worker)
+   request spans for api/web-app, RPC spans for a grpc api, database and message spans)
 It adds an "internal/adapters/observability" package, an OTEL_* block in .env, and a
 collector service in docker-compose.yml. Configure it via the standard OTEL_* env vars.`)
 
 	newCmd.Flags().StringVarP(&auth, "auth", "a", "", `Optional authentication to generate (for "api" projects only). Available values are:
  - jwt (bearer-token JWT: a validation middleware protecting every app route (a Connect
-   interceptor for a grpc api), plus a demo POST /login token issuer, using golang-jwt/v5 with HS256 + algorithm pinning)
+   interceptor for a grpc api), plus a demo POST /login token issuer, using golang-jwt/v5 with HS256 + algorithm pinning;
+   each user reads and changes only the data it created)
 It adds an "internal/adapters/handlers/auth" package and a JWT_*/AUTH_* block in .env.`)
 
 	newCmd.Flags().StringVarP(&openapi, "openapi", "s", "", `Optional API documentation to generate (for REST "api" projects only). Available values are:
  - swagger (a templated openapi.yaml describing the generated API, plus embedded
    Swagger UI served at /swagger with the spec at /openapi.yaml, via swaggest/swgui)
 It adds "openapi.yaml" + an OpenAPI serving handler to "internal/adapters/api".`)
+
+	newCmd.Flags().BoolVar(&audit, "audit", false, `Record who changed what in an append-only audit_log table, written in the same transaction
+as the change. Only for "api" projects with "-a jwt" and a SQL database (-d mysql, postgres or sqlite).`)
 
 	rootCmd.AddCommand(newCmd)
 }

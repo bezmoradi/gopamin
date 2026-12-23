@@ -29,6 +29,7 @@ scenarios:
               - ".golangci.yml"
               - "AGENTS.md"
               - "LICENSE"
+              - ".gopamin.json"
               - "Makefile"
               - "README.md"
               - "cmd/hw-${run.id}/main.go"
@@ -125,6 +126,7 @@ scenarios:
               - "AGENTS.md"
               - "Dockerfile"
               - "LICENSE"
+              - ".gopamin.json"
               - "Makefile"
               - "README.md"
               - "cmd/api-${run.id}/main.go"
@@ -308,6 +310,7 @@ scenarios:
               - "AGENTS.md"
               - "Dockerfile"
               - "LICENSE"
+              - ".gopamin.json"
               - "Makefile"
               - "README.md"
               - "cmd/web-${run.id}/main.go"
@@ -490,6 +493,7 @@ scenarios:
               - "AGENTS.md"
               - "Dockerfile"
               - "LICENSE"
+              - ".gopamin.json"
               - "Makefile"
               - "README.md"
               - "cmd/wk-${run.id}/main.go"
@@ -652,7 +656,8 @@ scenarios:
           excludes:
             $.stdout_text: ["warning", "Error"]
         save:
-          demo_password: { from: $.stdout_text, capture: 'password "([A-Za-z0-9_-]+)"', secret: true }
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([A-Za-z0-9_-]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([A-Za-z0-9_-]+)"', secret: true }
       - id: tree
         do: cli.run
         with: { command: tree, args: ["api-all-${run.id}"] }
@@ -673,6 +678,7 @@ scenarios:
               - "AGENTS.md"
               - "Dockerfile"
               - "LICENSE"
+              - ".gopamin.json"
               - "Makefile"
               - "README.md"
               - "cmd/api-all-${run.id}/hashpassword/main.go"
@@ -697,16 +703,20 @@ scenarios:
               - "internal/adapters/handlers/middleware/middleware.go"
               - "internal/adapters/loggers/slog/logger.go"
               - "internal/adapters/observability/otel.go"
+              - "internal/adapters/observability/repository.go"
               - "internal/adapters/repositories/mysql/repository.go"
               - "internal/core/shared/logger.interface.go"
               - "internal/core/user/domain/events.go"
               - "internal/core/user/domain/user.go"
-              - "internal/core/user/ports/event-publisher.interface.go"
               - "internal/core/user/ports/user-repository.interface.go"
               - "internal/core/user/ports/user-service.interface.go"
               - "internal/core/user/services/user.service.go"
               - "migrations/000001_create_users.down.sql"
               - "migrations/000001_create_users.up.sql"
+              - "migrations/000002_create_idempotency_keys.down.sql"
+              - "migrations/000002_create_idempotency_keys.up.sql"
+              - "migrations/000003_create_outbox.down.sql"
+              - "migrations/000003_create_outbox.up.sql"
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["api-all-${run.id}"] }
@@ -831,7 +841,6 @@ scenarios:
             $.stdout_json.JWT_TTL: "15m"
             $.stdout_json.JWT_ISSUER: "api-all-${run.id}"
             $.stdout_json.JWT_AUDIENCE: "api-all-${run.id}"
-            $.stdout_json.AUTH_USERNAME: "admin"
           keys:
             $.stdout_json:
               - "PROJECT_NAME"
@@ -854,17 +863,16 @@ scenarios:
               - "JWT_TTL"
               - "JWT_ISSUER"
               - "JWT_AUDIENCE"
-              - "AUTH_USERNAME"
               - "MYSQL_PASSWORD"
               - "MYSQL_ROOT_PASSWORD"
               - "JWT_SECRET"
-              - "AUTH_PASSWORD_HASH"
+              - "AUTH_USERS"
           matches:
             $.stdout_json.MYSQL_URL: "mysql://app:[0-9a-f]{32}@localhost:3306/mysql-testing"
             $.stdout_json.MYSQL_PASSWORD: "[0-9a-f]{32}"
             $.stdout_json.MYSQL_ROOT_PASSWORD: "[0-9a-f]{32}"
             $.stdout_json.JWT_SECRET: "[A-Za-z0-9_-]{43}"
-            $.stdout_json.AUTH_PASSWORD_HASH: "pbkdf2-sha256:600000:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}"
+            $.stdout_json.AUTH_USERS: "admin=pbkdf2-sha256:600000:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43},demo=pbkdf2-sha256:600000:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}"
       - id: env-text
         do: cli.run
         with: { command: read, args: ["api-all-${run.id}", ".env"] }
@@ -872,9 +880,9 @@ scenarios:
           equal:
             $.exit_code: 0
           contains:
-            $.stdout_text: "AUTH_PASSWORD_HASH=pbkdf2-sha256:600000:"
+            $.stdout_text: "AUTH_USERS=admin=pbkdf2-sha256:600000:"
           excludes:
-            $.stdout_text: "${demo_password}"
+            $.stdout_text: ["${admin_password}", "${demo_password}"]
       - id: openapi
         do: cli.run
         with: { command: generate-yaml, args: ["api-all-${run.id}", "internal/adapters/api/openapi.yaml"] }

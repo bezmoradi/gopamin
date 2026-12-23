@@ -11,8 +11,13 @@ type Query {
 }
 
 type Mutation {
+{{- if .Transactional}}
+  "Create a new user; returns its id. Retrying with the same idempotencyKey within 24 hours returns the first call's id"
+  create(name: String!, idempotencyKey: String): String!
+{{- else}}
   "Create a new user; returns its id"
   create(name: String!): String!
+{{- end}}
   "Rename a user; returns the updated user"
   update(id: String!, name: String!): User!
   "Delete a user; returns true"

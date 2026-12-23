@@ -370,7 +370,7 @@ scenarios:
         do: cli.run
         with: { command: new, args: ["-n", "ref-${run.id}", "-t", "hello-world", "-s", "swagger"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql or grpc)\n", $.stderr_text: "" }
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql, grpc or mcp)\n", $.stderr_text: "" }
       - id: nothing-written
         do: cli.run
         with: { command: work }
@@ -397,7 +397,7 @@ scenarios:
         do: cli.run
         with: { command: new, args: ["-n", "ref-${run.id}", "-t", "web-app", "-s", "swagger"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql or grpc)\n", $.stderr_text: "" }
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql, grpc or mcp)\n", $.stderr_text: "" }
       - id: nothing-written
         do: cli.run
         with: { command: work }
@@ -424,7 +424,7 @@ scenarios:
         do: cli.run
         with: { command: new, args: ["-n", "ref-${run.id}", "-t", "worker", "-b", "kafka", "-s", "swagger"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql or grpc)\n", $.stderr_text: "" }
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql, grpc or mcp)\n", $.stderr_text: "" }
       - id: nothing-written
         do: cli.run
         with: { command: work }
@@ -451,7 +451,7 @@ scenarios:
         do: cli.run
         with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-p", "graphql", "-s", "swagger"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql or grpc)\n", $.stderr_text: "" }
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql, grpc or mcp)\n", $.stderr_text: "" }
       - id: nothing-written
         do: cli.run
         with: { command: work }
@@ -478,7 +478,7 @@ scenarios:
         do: cli.run
         with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-p", "grpc", "-s", "swagger"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql or grpc)\n", $.stderr_text: "" }
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql, grpc or mcp)\n", $.stderr_text: "" }
       - id: nothing-written
         do: cli.run
         with: { command: work }
@@ -1241,6 +1241,114 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
 
+  - id: val-045
+    name: "gopamin new: --audit without -a jwt is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-d", "postgres", "--audit"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The --audit flag needs \"-a jwt\" and a SQL database (-d mysql, postgres or sqlite)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-046
+    name: "gopamin new: --audit with a database that has no such transaction is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-d", "mongodb", "-a", "jwt", "--audit"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The --audit flag needs \"-a jwt\" and a SQL database (-d mysql, postgres or sqlite)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-047
+    name: "gopamin new: --audit without a database is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-a", "jwt", "--audit"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The --audit flag needs \"-a jwt\" and a SQL database (-d mysql, postgres or sqlite)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: val-048
+    name: "gopamin new: -s with -p mcp is refused; it exits 1 and writes nothing"
+    steps:
+      - id: before
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [] }
+        save: { listing: $.stdout_text }
+      - id: new
+        do: cli.run
+        with: { command: new, args: ["-n", "ref-${run.id}", "-t", "api", "-p", "mcp", "-s", "swagger"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "The -s flag is only supported for REST \"api\" projects (not graphql, grpc or mcp)\n", $.stderr_text: "" }
+      - id: nothing-written
+        do: cli.run
+        with: { command: work }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.entries: [], $.stdout_text: "${listing}" }
+    cleanup:
+      - id: remove
+        unless_passed: nothing-written
+        do: cli.run
+        with: { command: remove, args: ["ref-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
   - id: val-101
     name: "gopamin new accepts -t hello-world -c github: the files its values add are there, the ones they leave out are not, and go.mod requires exactly their modules"
     steps:
@@ -1352,7 +1460,8 @@ scenarios:
           contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
           excludes: { $.stdout_text: [warning, Error] }
         save:
-          demo_password: { from: $.stdout_text, capture: 'password "([^"]+)"', secret: true }
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([^"]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([^"]+)"', secret: true }
       - id: tree
         do: cli.run
         with: { command: tree, args: ["acc-${run.id}"] }
@@ -1390,8 +1499,8 @@ scenarios:
         with: { command: read, args: ["acc-${run.id}", .env] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nAUTH_USERNAME=admin\nAUTH_PASSWORD_HASH=pbkdf2-sha256:600000:" }
-          excludes: { $.stdout_text: "${demo_password}" }
+          contains: { $.stdout_text: "\nAUTH_USERS=admin=pbkdf2-sha256:600000:" }
+          excludes: { $.stdout_text: ["${admin_password}", "${demo_password}"] }
     cleanup:
       - id: remove
         do: cli.run
@@ -1411,7 +1520,8 @@ scenarios:
           contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
           excludes: { $.stdout_text: [warning, Error] }
         save:
-          demo_password: { from: $.stdout_text, capture: 'password "([^"]+)"', secret: true }
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([^"]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([^"]+)"', secret: true }
       - id: tree
         do: cli.run
         with: { command: tree, args: ["acc-${run.id}"] }
@@ -1449,8 +1559,8 @@ scenarios:
         with: { command: read, args: ["acc-${run.id}", .env] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nAUTH_USERNAME=admin\nAUTH_PASSWORD_HASH=pbkdf2-sha256:600000:" }
-          excludes: { $.stdout_text: "${demo_password}" }
+          contains: { $.stdout_text: "\nAUTH_USERS=admin=pbkdf2-sha256:600000:" }
+          excludes: { $.stdout_text: ["${admin_password}", "${demo_password}"] }
     cleanup:
       - id: remove
         do: cli.run
@@ -1521,7 +1631,8 @@ scenarios:
           contains: { $.stdout_text: "acc-${run.id} project has been successfully created." }
           excludes: { $.stdout_text: [warning, Error] }
         save:
-          demo_password: { from: $.stdout_text, capture: 'password "([^"]+)"', secret: true }
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([^"]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([^"]+)"', secret: true }
       - id: tree
         do: cli.run
         with: { command: tree, args: ["acc-${run.id}"] }
@@ -1559,8 +1670,8 @@ scenarios:
         with: { command: read, args: ["acc-${run.id}", .env] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nAUTH_USERNAME=admin\nAUTH_PASSWORD_HASH=pbkdf2-sha256:600000:" }
-          excludes: { $.stdout_text: "${demo_password}" }
+          contains: { $.stdout_text: "\nAUTH_USERS=admin=pbkdf2-sha256:600000:" }
+          excludes: { $.stdout_text: ["${admin_password}", "${demo_password}"] }
     cleanup:
       - id: remove
         do: cli.run

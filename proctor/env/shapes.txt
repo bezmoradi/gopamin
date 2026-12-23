@@ -14,6 +14,7 @@
 -t api
 -t api -p graphql
 -t api -p grpc
+-t api -p mcp
 -t api -o otel
 -t api -a jwt
 -t api -s swagger
@@ -31,6 +32,8 @@
 -t worker -b kafka -d postgres -o otel
 -t worker -b redis -d mongodb
 -t api -d postgres -b kafka -o otel
+-t api -p mcp -d sqlite -a jwt --audit
+-t web-app -d sqlite -b redis
 # validation.yaml's accepted rows (val-101..val-111), which between them use every value of every flag.
 -t api -d mysql -c github
 -t hello-world -c gitlab

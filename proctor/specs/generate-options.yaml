@@ -463,7 +463,7 @@ scenarios:
           equal: { $.exit_code: 0 }
 
   - id: gen-070
-    name: an api project with -a jwt holds the auth adapter and the hash-password command, prints a one-time demo password that .env never holds, writes a random JWT secret and the password's PBKDF2 hash, adds the hash-password target and the cmd-hashpassword component, and is gofmt-clean and vets offline
+    name: an api project with -a jwt holds the auth adapter and the hash-password command, prints two one-time demo passwords that .env never holds, writes a random JWT secret and the passwords' PBKDF2 hashes, adds the hash-password target and the cmd-hashpassword component, and is gofmt-clean and vets offline
     steps:
       - id: generate
         do: cli.run
@@ -478,9 +478,10 @@ scenarios:
           excludes:
             $.stdout_text: ["warning", "Error"]
           matches:
-            $.stdout_text: "(?s).* project has been successfully created\\. [^\\n]*\\nDemo login for POST /login: username \"admin\", password \"[A-Za-z0-9_-]{22}\"\\.\\nThis is the only time the password is shown; \\.env keeps only its hash\\. Run `make hash-password` to set a new one\\.\\n"
+            $.stdout_text: "(?s).* project has been successfully created\\. [^\\n]*\\nDemo login for POST /login: username \"admin\", password \"[A-Za-z0-9_-]{22}\"\\.\\nA second user, to see that each one reaches only its own data: username \"demo\", password \"[A-Za-z0-9_-]{22}\"\\.\\nThis is the only time the passwords are shown; \\.env keeps only their hashes\\. Run `make hash-password` to set a new one\\.\\n"
         save:
-          demo_password: { from: $.stdout_text, capture: 'password "([A-Za-z0-9_-]+)"', secret: true }
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([A-Za-z0-9_-]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([A-Za-z0-9_-]+)"', secret: true }
       - id: tree
         do: cli.run
         with: { command: tree, args: ["api-jwt-${run.id}"] }
@@ -543,7 +544,6 @@ scenarios:
             $.stdout_json.JWT_TTL: "15m"
             $.stdout_json.JWT_ISSUER: "api-jwt-${run.id}"
             $.stdout_json.JWT_AUDIENCE: "api-jwt-${run.id}"
-            $.stdout_json.AUTH_USERNAME: "admin"
           keys:
             $.stdout_json:
               - "PROJECT_NAME"
@@ -552,12 +552,11 @@ scenarios:
               - "JWT_TTL"
               - "JWT_ISSUER"
               - "JWT_AUDIENCE"
-              - "AUTH_USERNAME"
               - "JWT_SECRET"
-              - "AUTH_PASSWORD_HASH"
+              - "AUTH_USERS"
           matches:
             $.stdout_json.JWT_SECRET: "[A-Za-z0-9_-]{43}"
-            $.stdout_json.AUTH_PASSWORD_HASH: "pbkdf2-sha256:600000:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}"
+            $.stdout_json.AUTH_USERS: "admin=pbkdf2-sha256:600000:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43},demo=pbkdf2-sha256:600000:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{43}"
       - id: env-text
         do: cli.run
         with: { command: read, args: ["api-jwt-${run.id}", ".env"] }
@@ -565,9 +564,9 @@ scenarios:
           equal:
             $.exit_code: 0
           contains:
-            $.stdout_text: "AUTH_PASSWORD_HASH=pbkdf2-sha256:600000:"
+            $.stdout_text: "AUTH_USERS=admin=pbkdf2-sha256:600000:"
           excludes:
-            $.stdout_text: "${demo_password}"
+            $.stdout_text: ["${admin_password}", "${demo_password}"]
       - id: makefile
         do: cli.run
         with: { command: generate-make, args: ["api-jwt-${run.id}"] }
@@ -687,5 +686,91 @@ scenarios:
       - id: remove
         do: cli.run
         with: { command: remove, args: ["api-swagger-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-074
+    name: "an api project with --audit, -a jwt and -d sqlite holds the users, idempotency_keys and audit_log migrations and no outbox, scopes users and keys by owner_id, records the actor in the change's own transaction, serves MCP over stdio as a configured user, and is gofmt-clean and vets offline"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-audit-${run.id}", "-t", "api", "-p", "mcp", "-d", "sqlite", "-a", "jwt", "--audit"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "api-audit-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+        save:
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([^"]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([^"]+)"', secret: true }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-audit-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
+            - "$.stdout_json.files['migrations/000002_create_idempotency_keys.up.sql']"
+            - "$.stdout_json.files['migrations/000002_create_idempotency_keys.down.sql']"
+            - "$.stdout_json.files['migrations/000004_create_audit_log.up.sql']"
+            - "$.stdout_json.files['migrations/000004_create_audit_log.down.sql']"
+          absent:
+            - "$.stdout_json.files['migrations/000003_create_outbox.up.sql']"
+            - "$.stdout_json.files['migrations/000003_create_outbox.down.sql']"
+            - "$.stdout_json.files['internal/adapters/events/events.go']"
+            - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
+      - id: users-table
+        do: cli.run
+        with: { command: read, args: ["api-audit-${run.id}", "migrations/000001_create_users.up.sql"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["owner_id TEXT NOT NULL", "(owner_id, id)"] }
+      - id: keys-table
+        do: cli.run
+        with: { command: read, args: ["api-audit-${run.id}", "migrations/000002_create_idempotency_keys.up.sql"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["PRIMARY KEY (owner_id, idempotency_key)"] }
+      - id: audit-table
+        do: cli.run
+        with: { command: read, args: ["api-audit-${run.id}", "migrations/000004_create_audit_log.up.sql"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["occurred_at", "actor TEXT NOT NULL", "action VARCHAR(64) NOT NULL", "resource_id VARCHAR(64) NOT NULL"] }
+      - id: service
+        do: cli.run
+        with: { command: read, args: ["api-audit-${run.id}", "internal/core/user/services/user.service.go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["us.repo.Transact(", "tx.Audit(ctx, actor, event)", "tx.ClaimIdempotencyKey(ctx, owner, idempotencyKey"] }
+          excludes: { $.stdout_text: ["tx.Publish"] }
+      - id: env
+        do: cli.run
+        with: { command: read, args: ["api-audit-${run.id}", ".env"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nMCP_TRANSPORT=http\n", "\nMCP_STDIO_USER=admin", "\nAUTH_USERS=admin=pbkdf2-sha256:600000:"] }
+      - id: manifest
+        do: cli.run
+        with: { command: read, args: ["api-audit-${run.id}", ".gopamin.json"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.generator: gopamin, $.stdout_json.flags: { name: "api-audit-${run.id}", type: api, api-style: mcp, database: sqlite, auth: jwt, audit: "true" } }
+          matches: { $.stdout_json.version: 'v[0-9]+\.[0-9]+\.[0-9]+' }
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-audit-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_json.unformatted: [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-audit-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          present: [$.stdout_json.packages]
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-audit-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }

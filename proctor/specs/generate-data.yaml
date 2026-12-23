@@ -65,7 +65,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared", "configs"], "anyVendorDeps": true }
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "user-ports", "shared", "configs"], "anyVendorDeps": true }
             "$.stdout_json.deps['cmd']":
               mayDependOn:
                 - "shared"
@@ -260,7 +260,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "shared", "configs"], "anyVendorDeps": true }
+            "$.stdout_json.deps['repositories']": { "mayDependOn": ["user-domain", "user-ports", "shared", "configs"], "anyVendorDeps": true }
             "$.stdout_json.deps['cmd']":
               mayDependOn:
                 - "shared"
@@ -441,7 +441,7 @@ scenarios:
             $.exit_code: 0
             "$.stdout_json.components['migrations']": { "in": "migrations" }
             "$.stdout_json.deps['repositories']":
-              mayDependOn: ["user-domain", "shared", "configs", "migrations"]
+              mayDependOn: ["user-domain", "user-ports", "shared", "configs", "migrations"]
               anyVendorDeps: true
           keys:
             $.stdout_json.components:
@@ -1527,5 +1527,111 @@ scenarios:
       - id: remove
         do: cli.run
         with: { command: remove, args: ["api-pub-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-037
+    name: "a web-app project with -d sqlite and -b redis stores each event in an outbox table in the transaction of the change and relays it from there, takes an idempotency key from its form, and is gofmt-clean and vets offline"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "web-outbox-${run.id}", "-t", "web-app", "-d", "sqlite", "-b", "redis"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "web-outbox-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["web-outbox-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['migrations/000002_create_idempotency_keys.up.sql']"
+            - "$.stdout_json.files['migrations/000002_create_idempotency_keys.down.sql']"
+            - "$.stdout_json.files['migrations/000003_create_outbox.up.sql']"
+            - "$.stdout_json.files['migrations/000003_create_outbox.down.sql']"
+          absent:
+            - "$.stdout_json.files['migrations/000004_create_audit_log.up.sql']"
+            - "$.stdout_json.files['migrations/000004_create_audit_log.down.sql']"
+            - "$.stdout_json.files['internal/core/user/ports/event-publisher.interface.go']"
+      - id: service
+        do: cli.run
+        with: { command: read, args: ["web-outbox-${run.id}", "internal/core/user/services/user.service.go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["us.repo.Transact(", "tx.Publish(ctx, event)"] }
+          excludes: { $.stdout_text: ["us.publisher"] }
+      - id: repository
+        do: cli.run
+        with: { command: read, args: ["web-outbox-${run.id}", "internal/adapters/repositories/sqlite/repository.go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["INSERT INTO outbox (payload)", "DELETE FROM outbox WHERE id = ?"] }
+      - id: form
+        do: cli.run
+        with: { command: read, args: ["web-outbox-${run.id}", "internal/web/templates/users.html"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["name=\"idempotency_key\""] }
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["web-outbox-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_json.unformatted: [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["web-outbox-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          present: [$.stdout_json.packages]
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["web-outbox-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-038
+    name: "an api project with -d mongodb and -b redis has no outbox and no idempotency keys, publishes after the write, and its AGENTS.md says that an event can be lost"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-direct-${run.id}", "-t", "api", "-d", "mongodb", "-b", "redis"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "api-direct-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-direct-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/core/user/ports/event-publisher.interface.go']"
+          absent:
+            - "$.stdout_json.files['migrations/000002_create_idempotency_keys.up.sql']"
+            - "$.stdout_json.files['migrations/000002_create_idempotency_keys.down.sql']"
+            - "$.stdout_json.files['migrations/000003_create_outbox.up.sql']"
+            - "$.stdout_json.files['migrations/000003_create_outbox.down.sql']"
+      - id: service
+        do: cli.run
+        with: { command: read, args: ["api-direct-${run.id}", "internal/core/user/services/user.service.go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["us.publisher.Publish("] }
+          excludes: { $.stdout_text: ["Transact", "idempotencyKey"] }
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["api-direct-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["**an event can be lost**", "There are no idempotency keys"] }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-direct-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }

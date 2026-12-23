@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS outbox (
+{{- if eq .Database "postgres"}}
+    id BIGSERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+{{- else if eq .Database "sqlite"}}
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+{{- else}}
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+{{- end}}
+    payload TEXT NOT NULL
+);

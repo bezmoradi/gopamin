@@ -91,13 +91,18 @@ func argsValidator() bool {
 
 	if openapi != "" {
 		if projectType != "api" || (apiStyle != "" && apiStyle != "rest") {
-			fmt.Println(`The -s flag is only supported for REST "api" projects (not graphql or grpc)`)
+			fmt.Println(`The -s flag is only supported for REST "api" projects (not graphql, grpc or mcp)`)
 			return false
 		}
 		if !openapiValidator() {
 			fmt.Println(`The specified value for the -s flag is wrong. For more help, type "gopamin new -h"`)
 			return false
 		}
+	}
+
+	if audit && (auth == "" || !scaffolder.IsRelational(database)) {
+		fmt.Println(`The --audit flag needs "-a jwt" and a SQL database (-d mysql, postgres or sqlite)`)
+		return false
 	}
 
 	return true

@@ -6,8 +6,8 @@ JWT_SECRET={{.Secrets.JWTSecret}}
 JWT_TTL=15m
 JWT_ISSUER={{.Name}}
 JWT_AUDIENCE={{.Name}}
-# Demo login (POST /login), a placeholder for a real user store. The password was
-# printed once when the project was generated; only its hash is kept here. Set a
-# new one with `make hash-password`.
-AUTH_USERNAME=admin
-AUTH_PASSWORD_HASH={{.Secrets.AuthPasswordHash}}
+# Demo logins (POST /login), a placeholder for a real user store: <name>=<hash>
+# pairs, comma-separated. Each user reaches only the data it created. The passwords
+# were printed once when the project was generated; only their hashes are kept here.
+# Set a new one with `make hash-password`.
+AUTH_USERS=admin={{.Secrets.AdminPasswordHash}},demo={{.Secrets.DemoPasswordHash}}

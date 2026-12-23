@@ -1,3 +1,4 @@
+{{- $caller := ""}}{{if .Auth}}{{$caller = "auth.Subject(ctx), "}}{{end -}}
 package graphql
 
 import (
@@ -7,19 +8,27 @@ import (
 	"errors"
 	"net/http"
 
+{{- if .Auth}}
+	"{{.Name}}/internal/adapters/handlers/auth"
+{{- end}}
 	"{{.Name}}/internal/core/shared"
 	"{{.Name}}/internal/core/user/domain"
 	"{{.Name}}/internal/core/user/ports"
 
 	graphql "github.com/graph-gophers/graphql-go"
 	gqlerrors "github.com/graph-gophers/graphql-go/errors"
+{{- if .Observability}}
+	"github.com/graph-gophers/graphql-go/introspection"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+{{- end}}
 )
 
 //go:embed schema.graphql
 var schemaSDL string
 
 var errInternal = errors.New("internal server error")
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 
 var errEventPublish = errors.New("event publish failure")
 {{- end}}
@@ -33,6 +42,9 @@ const (
 func NewHandler(service ports.UserServiceInterface, logger shared.Logger, allowIntrospection bool) http.Handler {
 	schema := graphql.MustParseSchema(schemaSDL, &resolver{service: service, logger: logger},
 		graphql.UseStringDescriptions(),
+{{- if .Observability}}
+		graphql.Tracer(fieldTracer{}),
+{{- end}}
 		graphql.MaxSelections(maxSelections),
 		graphql.MaxDepth(maxDepth),
 		graphql.MaxQueryLength(maxQueryLength),
@@ -90,11 +102,15 @@ type resolver struct {
 func (r *resolver) sanitize(ctx context.Context, operation string, err error) error {
 	if domain.IsValidationError(err) ||
 		errors.Is(err, domain.ErrUserNotFound) ||
+{{- if .Transactional}}
+		errors.Is(err, domain.ErrIdempotencyKeyInvalid) ||
+		errors.Is(err, domain.ErrIdempotencyKeyReused) ||
+{{- end}}
 		errors.Is(err, domain.ErrInvalidCursor) {
 		return err
 	}
 	r.logger.Error(ctx, operation+" failed", "error", err)
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 	if errors.Is(err, domain.ErrEventPublishFailed) {
 		return errEventPublish
 	}
@@ -103,7 +119,7 @@ func (r *resolver) sanitize(ctx context.Context, operation string, err error) er
 }
 
 func (r *resolver) User(ctx context.Context, args struct{ ID string }) (*userResolver, error) {
-	user, err := r.service.Show(ctx, args.ID)
+	user, err := r.service.Show(ctx, {{$caller}}args.ID)
 	if err != nil {
 		return nil, r.sanitize(ctx, "fetch user", err)
 	}
@@ -123,15 +139,26 @@ func (r *resolver) Users(ctx context.Context, args struct {
 		cursor = *args.Cursor
 	}
 
-	page, err := r.service.Index(ctx, limit, cursor)
+	page, err := r.service.Index(ctx, {{$caller}}limit, cursor)
 	if err != nil {
 		return nil, r.sanitize(ctx, "list users", err)
 	}
 	return &pageResolver{page: page}, nil
 }
 
-func (r *resolver) Create(ctx context.Context, args struct{ Name string }) (string, error) {
-	id, err := r.service.Create(ctx, args.Name)
+func (r *resolver) Create(ctx context.Context, args struct {
+	Name string
+{{- if .Transactional}}
+	IdempotencyKey *string
+{{- end}}
+}) (string, error) {
+{{- if .Transactional}}
+	key := ""
+	if args.IdempotencyKey != nil {
+		key = *args.IdempotencyKey
+	}
+{{- end}}
+	id, err := r.service.Create(ctx, {{$caller}}args.Name{{if .Transactional}}, key{{end}})
 	if err != nil {
 		return "", r.sanitize(ctx, "create user", err)
 	}
@@ -142,7 +169,7 @@ func (r *resolver) Update(ctx context.Context, args struct {
 	ID   string
 	Name string
 }) (*userResolver, error) {
-	user, err := r.service.Update(ctx, args.ID, args.Name)
+	user, err := r.service.Update(ctx, {{$caller}}args.ID, args.Name)
 	if err != nil {
 		return nil, r.sanitize(ctx, "update user", err)
 	}
@@ -150,7 +177,7 @@ func (r *resolver) Update(ctx context.Context, args struct {
 }
 
 func (r *resolver) Delete(ctx context.Context, args struct{ ID string }) (bool, error) {
-	if err := r.service.Delete(ctx, args.ID); err != nil {
+	if err := r.service.Delete(ctx, {{$caller}}args.ID); err != nil {
 		return false, r.sanitize(ctx, "delete user", err)
 	}
 	return true, nil
@@ -186,3 +213,24 @@ func (p *pageResolver) NextCursor() *string {
 	}
 	return &p.page.NextCursor
 }
+{{- if .Observability}}
+
+type fieldTracer struct{}
+
+func (fieldTracer) TraceQuery(ctx context.Context, _, _ string, _ map[string]any, _ map[string]*introspection.Type) (context.Context, func([]*gqlerrors.QueryError)) {
+	return ctx, func([]*gqlerrors.QueryError) {}
+}
+
+func (fieldTracer) TraceField(ctx context.Context, _, typeName, fieldName string, trivial bool, _ map[string]any) (context.Context, func(*gqlerrors.QueryError)) {
+	if trivial {
+		return ctx, func(*gqlerrors.QueryError) {}
+	}
+	ctx, span := otel.Tracer("{{.Name}}").Start(ctx, "graphql "+typeName+"."+fieldName)
+	return ctx, func(err *gqlerrors.QueryError) {
+		if err != nil {
+			span.SetStatus(codes.Error, "resolver failed")
+		}
+		span.End()
+	}
+}
+{{- end}}

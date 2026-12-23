@@ -1,9 +1,13 @@
+{{- $caller := ""}}{{if .Auth}}{{$caller = "auth.Subject(ctx), "}}{{end -}}
 package grpc
 
 import (
 	"context"
 	"errors"
 
+{{- if .Auth}}
+	"{{.Name}}/internal/adapters/handlers/auth"
+{{- end}}
 	userv1 "{{.Name}}/internal/adapters/proto/user/v1"
 	"{{.Name}}/internal/core/shared"
 	"{{.Name}}/internal/core/user/domain"
@@ -24,7 +28,7 @@ func NewUserService(service ports.UserServiceInterface, logger shared.Logger) *U
 }
 
 func (s *UserService) GetUser(ctx context.Context, req *userv1.GetUserRequest) (*userv1.GetUserResponse, error) {
-	user, err := s.service.Show(ctx, req.GetId())
+	user, err := s.service.Show(ctx, {{$caller}}req.GetId())
 	if err != nil {
 		return nil, s.fail(ctx, "fetch user", err)
 	}
@@ -35,7 +39,7 @@ func (s *UserService) ListUsers(ctx context.Context, req *userv1.ListUsersReques
 	if req.GetPageSize() < 0 {
 		return nil, connect.NewError(connect.CodeInvalidArgument, "page_size must not be negative")
 	}
-	page, err := s.service.Index(ctx, int(req.GetPageSize()), req.GetPageToken())
+	page, err := s.service.Index(ctx, {{$caller}}int(req.GetPageSize()), req.GetPageToken())
 	if err != nil {
 		return nil, s.fail(ctx, "list users", err)
 	}
@@ -47,7 +51,7 @@ func (s *UserService) ListUsers(ctx context.Context, req *userv1.ListUsersReques
 }
 
 func (s *UserService) CreateUser(ctx context.Context, req *userv1.CreateUserRequest) (*userv1.CreateUserResponse, error) {
-	id, err := s.service.Create(ctx, req.GetName())
+	id, err := s.service.Create(ctx, {{$caller}}req.GetName(){{if .Transactional}}, idempotencyKey(ctx){{end}})
 	if err != nil {
 		return nil, s.fail(ctx, "create user", err)
 	}
@@ -55,7 +59,7 @@ func (s *UserService) CreateUser(ctx context.Context, req *userv1.CreateUserRequ
 }
 
 func (s *UserService) UpdateUser(ctx context.Context, req *userv1.UpdateUserRequest) (*userv1.UpdateUserResponse, error) {
-	user, err := s.service.Update(ctx, req.GetId(), req.GetName())
+	user, err := s.service.Update(ctx, {{$caller}}req.GetId(), req.GetName())
 	if err != nil {
 		return nil, s.fail(ctx, "update user", err)
 	}
@@ -63,12 +67,22 @@ func (s *UserService) UpdateUser(ctx context.Context, req *userv1.UpdateUserRequ
 }
 
 func (s *UserService) DeleteUser(ctx context.Context, req *userv1.DeleteUserRequest) (*userv1.DeleteUserResponse, error) {
-	if err := s.service.Delete(ctx, req.GetId()); err != nil {
+	if err := s.service.Delete(ctx, {{$caller}}req.GetId()); err != nil {
 		return nil, s.fail(ctx, "delete user", err)
 	}
 	return &userv1.DeleteUserResponse{}, nil
 }
 
+{{if .Transactional -}}
+func idempotencyKey(ctx context.Context) string {
+	info, ok := connect.CallInfoForServerContext(ctx)
+	if !ok {
+		return ""
+	}
+	return info.RequestHeader().Get("Idempotency-Key")
+}
+
+{{end}}
 func toMessage(user domain.User) *userv1.User {
 	return &userv1.User{Id: user.ID(), Name: user.Name()}
 }
@@ -77,13 +91,15 @@ func (s *UserService) fail(ctx context.Context, operation string, err error) err
 	switch {
 	case errors.Is(err, domain.ErrUserNotFound):
 		return connect.NewError(connect.CodeNotFound, domain.ErrUserNotFound.Error())
-	case domain.IsValidationError(err):
+	case domain.IsValidationError(err){{if .Transactional}},
+		errors.Is(err, domain.ErrIdempotencyKeyInvalid),
+		errors.Is(err, domain.ErrIdempotencyKeyReused){{end}}:
 		return connect.NewError(connect.CodeInvalidArgument, err.Error())
 	case errors.Is(err, domain.ErrInvalidCursor):
 		return connect.NewError(connect.CodeInvalidArgument, "invalid page_token")
 	}
 	s.logger.Error(ctx, operation+" failed", "error", err)
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 	if errors.Is(err, domain.ErrEventPublishFailed) {
 		return connect.NewError(connect.CodeInternal, "event publish failure").WithCause(err)
 	}

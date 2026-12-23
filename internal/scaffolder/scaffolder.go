@@ -46,15 +46,16 @@ func New(name, dir string, p Project) {
 	p.Secrets.DatabaseRootPassword = randomHex(16)
 	p.Secrets.BrokerPassword = randomHex(16)
 
-	var demoPassword string
+	var adminPassword, demoPassword string
 	if p.HasAuth() {
-		demoPassword = randomToken(16)
-		hash, err := hashPassword(demoPassword)
-		if err != nil {
+		adminPassword, demoPassword = randomToken(16), randomToken(16)
+		p.Secrets.JWTSecret = randomToken(32)
+		if p.Secrets.AdminPasswordHash, err = hashPassword(adminPassword); err != nil {
 			abort(t, err)
 		}
-		p.Secrets.JWTSecret = randomToken(32)
-		p.Secrets.AuthPasswordHash = hash
+		if p.Secrets.DemoPasswordHash, err = hashPassword(demoPassword); err != nil {
+			abort(t, err)
+		}
 	}
 
 	if err := generate(&p, !t.hasGit); err != nil {
@@ -66,9 +67,10 @@ func New(name, dir string, p Project) {
 	}
 
 	fmt.Printf("%v "+buildSuccessMessage+"\n", p.Name)
-	if demoPassword != "" {
-		color.Cyan("Demo login for POST /login: username \"admin\", password %q.", demoPassword)
-		color.Cyan("This is the only time the password is shown; .env keeps only its hash. Run `make hash-password` to set a new one.")
+	if p.HasAuth() {
+		color.Cyan("Demo login for POST /login: username \"admin\", password %q.", adminPassword)
+		color.Cyan("A second user, to see that each one reaches only its own data: username \"demo\", password %q.", demoPassword)
+		color.Cyan("This is the only time the passwords are shown; .env keeps only their hashes. Run `make hash-password` to set a new one.")
 	}
 }
 

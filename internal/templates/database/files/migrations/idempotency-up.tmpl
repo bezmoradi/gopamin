@@ -1,0 +1,25 @@
+{{if eq .Database "mysql" -}}
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+{{- if .Auth}}
+    owner_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+{{- end}}
+    idempotency_key VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+    user_id VARCHAR(20),
+    created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY ({{if .Auth}}owner_id, {{end}}idempotency_key),
+    INDEX idempotency_keys_created_at (created_at)
+);
+{{- else -}}
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+{{- if .Auth}}
+    owner_id {{if eq .Database "postgres"}}VARCHAR(255){{else}}TEXT{{end}} NOT NULL,
+{{- end}}
+    idempotency_key {{if eq .Database "postgres"}}VARCHAR(255){{else}}TEXT{{end}} NOT NULL,
+    request_hash {{if eq .Database "postgres"}}CHAR(64){{else}}TEXT{{end}} NOT NULL,
+    user_id {{if eq .Database "postgres"}}VARCHAR(20){{else}}TEXT{{end}},
+    created_at {{if eq .Database "postgres"}}TIMESTAMPTZ NOT NULL DEFAULT now(){{else}}INTEGER NOT NULL DEFAULT (unixepoch()){{end}},
+    PRIMARY KEY ({{if .Auth}}owner_id, {{end}}idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idempotency_keys_created_at ON idempotency_keys (created_at);
+{{- end}}

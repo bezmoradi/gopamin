@@ -1,0 +1,69 @@
+## MCP Server Guide
+
+{{if not .Database -}}
+This project was created **without a database**, so it uses an in-memory repository (`internal/adapters/repositories/memory`) (wired in `cmd/{{.Binary}}/main.go`). Data is **not durable**: it resets on restart. Add a database with `gopamin new … -p mcp -d <database>` for persistence.
+
+{{end -}}
+This is a [Model Context Protocol](https://modelcontextprotocol.io) server with five tools: `list_users`, `get_user`, `create_user`, `rename_user` and `delete_user`, in `internal/adapters/handlers/mcp/tools.go`.
+
+### Over HTTP
+
+`make run` serves the tools at `http://localhost:8080/mcp` (streamable HTTP; `PORT` in `.env`), next to `/healthz` and `/readyz`. List them with curl:
+
+```text
+curl --location 'http://localhost:8080/mcp' \
+--header 'Content-Type: application/json' \
+--header 'Accept: application/json, text/event-stream' \{{if .Auth}}
+--header 'Authorization: Bearer <JWT>' \{{end}}
+--data '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}'
+```
+
+or add the server to Claude Code:
+
+```text
+claude mcp add --transport http {{.Binary}} http://localhost:8080/mcp{{if .Auth}} --header "Authorization: Bearer <JWT>"{{end}}
+```
+{{- if .Auth}}
+
+`/mcp` requires a JWT **bearer token**; without one you get `401`. There are two users, `admin` and `demo`; their passwords were printed once when the project was generated, and `.env` keeps only their hashes (`AUTH_USERS`). To set a new password, run `make hash-password` and put its output there. Each user sees and changes only the users it created: another one's answer is `user not found`.
+
+```text
+curl --location 'http://localhost:8080/login' \
+--header 'Content-Type: application/json' \
+--data '{"username": "admin", "password": "<PASSWORD>"}'
+```
+
+The token expires after `JWT_TTL`. The server refuses to start when a `JWT_*`/`AUTH_*` value is missing, too short or a demo value. `/login` allows 5 attempts per username and 20 per client address per minute, then answers `429` with `Retry-After`.
+{{- else}}
+
+It has no authentication, so keep it on a trusted network.
+{{- end}}
+
+### Over stdio
+
+With `MCP_TRANSPORT=stdio` the client starts the program and talks to it on stdin and stdout; logs go to stderr. Use the project's absolute path, since `.env` is read from the working directory:
+
+```text
+claude mcp add {{.Binary}} --env MCP_TRANSPORT=stdio -- go run -C /absolute/path/to/this/project ./cmd/{{.Binary}}
+```
+{{- if .Auth}}
+
+stdio has no login: calls act as `MCP_STDIO_USER` (`admin` in `.env`), who must be in `AUTH_USERS`.
+{{- end}}
+{{- if .Transactional}}
+
+### Safe retries
+
+Pass `idempotency_key` (any unique value, such as a UUID) to `create_user`: the same key and name within 24 hours return the first user's id instead of adding another.
+{{- end}}
+{{if .Broker}}
+### Events
+
+Each create, rename and delete publishes an event to the **{{.Broker}}** {{if eq .Broker "kafka"}}topic{{else if eq .Broker "rabbitmq"}}exchange{{else}}stream{{end}} `{{.Slug}}-users`, and a consumer loop runs alongside the server logging each event's type and id. See the "Events" section of `AGENTS.md` for the event format and delivery guarantees.
+
+**{{.Broker}} runs in a container**: start it with `make docker-up` before `make run`, or the app cannot reach the broker. `make docker-down` stops it (`make docker-down-rm-vol` also drops the volume).
+{{end}}{{if .Observability}}
+### Observability
+
+`make docker-up` also starts an **OpenTelemetry Collector** (config: `configs/otel-collector.yaml`); the app exports traces and metrics over OTLP. See the `OTEL_*` keys in `.env`.
+{{end}}

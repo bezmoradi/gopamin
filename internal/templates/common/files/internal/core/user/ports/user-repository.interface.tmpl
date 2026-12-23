@@ -1,3 +1,4 @@
+{{- $owner := ""}}{{$ownerArg := ""}}{{if .Auth}}{{$owner = "owner, "}}{{$ownerArg = "owner string, "}}{{end -}}
 package ports
 
 import (
@@ -7,11 +8,26 @@ import (
 )
 
 type UserRepositoryInterface interface {
-	Delete(ctx context.Context, id string) error
-	Fetch(ctx context.Context, id string) (domain.User, error)
-	FetchAll(ctx context.Context, limit int, cursor string) (domain.Page, error)
-	Insert(ctx context.Context, user domain.User) (string, error)
-	Update(ctx context.Context, user domain.User) error
+	Fetch(ctx context.Context, {{$owner}}id string) (domain.User, error)
+	FetchAll(ctx context.Context, {{$ownerArg}}limit int, cursor string) (domain.Page, error)
+{{- if .Transactional}}
+	Transact(ctx context.Context, work func(UserTransaction) error) error
+}
+
+type UserTransaction interface {
+	ClaimIdempotencyKey(ctx context.Context, {{$owner}}key, requestHash string) (previousID string, claimed bool, err error)
+	CompleteIdempotencyKey(ctx context.Context, {{$owner}}key, userID string) error
+	Fetch(ctx context.Context, {{$owner}}id string) (domain.User, error)
+{{- end}}
+	Delete(ctx context.Context, {{$owner}}id string) error
+	Insert(ctx context.Context, {{$ownerArg}}user domain.User) (string, error)
+	Update(ctx context.Context, {{$ownerArg}}user domain.User) error
+{{- if .UsesOutbox}}
+	Publish(ctx context.Context, event domain.Event) error
+{{- end}}
+{{- if .Audit}}
+	Audit(ctx context.Context, actor string, event domain.Event) error
+{{- end}}
 {{- if eq .ProjectType "worker"}}
 	InsertOnce(ctx context.Context, key string, user domain.User) error
 {{- end}}

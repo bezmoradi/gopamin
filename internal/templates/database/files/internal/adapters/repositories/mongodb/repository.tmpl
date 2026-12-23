@@ -1,3 +1,4 @@
+{{- $owner := ""}}{{$ownerArg := ""}}{{if .Auth}}{{$owner = "owner, "}}{{$ownerArg = "owner string, "}}{{end -}}
 package mongodb
 
 import (
@@ -62,6 +63,15 @@ func New(cfg configs.Database) (*Repository, error) {
 		return nil, fmt.Errorf("cannot create the event_id index: %w", err)
 	}
 {{- end}}
+{{- if .Auth}}
+	_, err = r.collection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{ {Key: "owner_id", Value: 1}, {Key: "_id", Value: 1} },
+	})
+	if err != nil {
+		_ = client.Disconnect(context.Background())
+		return nil, fmt.Errorf("cannot create the owner_id index: %w", err)
+	}
+{{- end}}
 
 	return r, nil
 }
@@ -76,12 +86,15 @@ func (r *Repository) Close() error {
 	return r.client.Disconnect(ctx)
 }
 
-func (r *Repository) Insert(ctx context.Context, user domain.User) (string, error) {
+func (r *Repository) Insert(ctx context.Context, {{$ownerArg}}user domain.User) (string, error) {
 	name := user.Name()
 	result, err := r.collection.InsertOne(
 		ctx,
 		bson.M{
 			"name": name,
+{{- if .Auth}}
+			"owner_id": owner,
+{{- end}}
 		},
 	)
 	if err != nil {
@@ -106,7 +119,7 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return err
 }
 
-{{end}}func (r *Repository) Update(ctx context.Context, user domain.User) error {
+{{end}}func (r *Repository) Update(ctx context.Context, {{$ownerArg}}user domain.User) error {
 	id, name := user.ID(), user.Name()
 	objectID, err := bson.ObjectIDFromHex(id)
 	if err != nil {
@@ -117,6 +130,9 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 		ctx,
 		bson.D{
 			{Key: "_id", Value: objectID},
+{{- if .Auth}}
+		{Key: "owner_id", Value: owner},
+{{- end}}
 		}, bson.D{
 			{
 				Key: "$set",
@@ -136,7 +152,7 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return nil
 }
 
-func (r *Repository) Delete(ctx context.Context, id string) error {
+func (r *Repository) Delete(ctx context.Context, {{$owner}}id string) error {
 	objectID, err := bson.ObjectIDFromHex(id)
 	if err != nil {
 		return domain.ErrUserNotFound
@@ -144,6 +160,9 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 
 	result, err := r.collection.DeleteOne(ctx, bson.D{
 		{Key: "_id", Value: objectID},
+{{- if .Auth}}
+		{Key: "owner_id", Value: owner},
+{{- end}}
 	})
 	if err != nil {
 		return err
@@ -155,7 +174,7 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) {
+func (r *Repository) Fetch(ctx context.Context, {{$owner}}id string) (domain.User, error) {
 	objectID, err := bson.ObjectIDFromHex(id)
 	if err != nil {
 		return domain.User{}, domain.ErrUserNotFound
@@ -164,6 +183,9 @@ func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) 
 	var user mongodbUser
 	filter := bson.D{
 		{Key: "_id", Value: objectID},
+{{- if .Auth}}
+		{Key: "owner_id", Value: owner},
+{{- end}}
 	}
 
 	err = r.collection.FindOne(ctx, filter).Decode(&user)
@@ -177,12 +199,12 @@ func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) 
 	return mapMongodbToUser(user), nil
 }
 
-func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (domain.Page, error) {
+func (r *Repository) FetchAll(ctx context.Context, {{$ownerArg}}limit int, cursor string) (domain.Page, error) {
 	if limit < 1 {
 		limit = 1
 	}
 
-	filter := bson.M{}
+	filter := bson.M{ {{- if .Auth}}"owner_id": owner{{end -}} }
 	if cursor != "" {
 		decoded, err := base64.RawURLEncoding.DecodeString(cursor)
 		if err != nil {
@@ -192,8 +214,7 @@ func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (do
 		if err != nil {
 			return domain.Page{}, domain.ErrInvalidCursor
 		}
-		after := bson.M{"$gt": afterID}
-		filter = bson.M{"_id": after}
+		filter["_id"] = bson.M{"$gt": afterID}
 	}
 
 	sort := bson.M{"_id": 1}

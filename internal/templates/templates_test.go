@@ -9,7 +9,7 @@ import (
 	"text/template"
 
 	"github.com/bezmoradi/gopamin/internal/project"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 type sampleProject = project.Project
@@ -125,6 +125,8 @@ func TestArchLintTemplateRendersValidConfig(t *testing.T) {
 		{ProjectType: "api", APIStyle: "graphql", Database: "mysql"},
 		{ProjectType: "api", APIStyle: "grpc", Database: "postgres", Broker: "kafka", Auth: "jwt", Observability: "otel"},
 		{ProjectType: "api", APIStyle: "rest"},
+		{ProjectType: "api", APIStyle: "mcp"},
+		{ProjectType: "api", APIStyle: "mcp", Broker: "redis", Database: "sqlite", Auth: "jwt", Observability: "otel", Audit: true},
 		{ProjectType: "web-app", Database: "mongodb"},
 		{ProjectType: "web-app", Broker: "redis"},
 		{ProjectType: "worker", Broker: "rabbitmq", Database: "postgres"},

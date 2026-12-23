@@ -51,6 +51,14 @@ func (router router) fail(w http.ResponseWriter, r *http.Request, operation stri
 	case errors.Is(err, domain.ErrInvalidCursor):
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(api.Response{Error: api.InvalidCursor})
+{{- if .Transactional}}
+	case errors.Is(err, domain.ErrIdempotencyKeyInvalid):
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(api.Response{Message: err.Error(), Error: api.InvalidIdempotencyKey})
+	case errors.Is(err, domain.ErrIdempotencyKeyReused):
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_ = json.NewEncoder(w).Encode(api.Response{Message: err.Error(), Error: api.InvalidIdempotencyKey})
+{{- end}}
 	default:
 		router.logger.Error(r.Context(), operation+" failed", "error", err)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -59,7 +67,7 @@ func (router router) fail(w http.ResponseWriter, r *http.Request, operation stri
 }
 
 func failureLabel(err error) api.ErrorMessageType {
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 	if errors.Is(err, domain.ErrEventPublishFailed) {
 		return api.EventPublishFailure
 	}

@@ -370,7 +370,8 @@ scenarios:
           excludes:
             $.stdout_text: ["warning", "Error"]
         save:
-          demo_password: { from: $.stdout_text, capture: 'password "([A-Za-z0-9_-]+)"', secret: true }
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([A-Za-z0-9_-]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([A-Za-z0-9_-]+)"', secret: true }
       - id: tree
         do: cli.run
         with: { command: tree, args: ["grpc-all-${run.id}"] }
@@ -394,7 +395,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\nGRPC_REFLECTION=false\n" }
-          excludes: { $.stdout_text: "${demo_password}" }
+          excludes: { $.stdout_text: ["${admin_password}", "${demo_password}"] }
       - id: go-mod
         do: cli.run
         with: { command: generate-gomod, args: ["grpc-all-${run.id}"] }
@@ -441,5 +442,79 @@ scenarios:
       - id: remove
         do: cli.run
         with: { command: remove, args: ["grpc-all-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-018
+    name: "an api project with -p mcp holds the MCP tools in internal/adapters/handlers/mcp and no REST, GraphQL or gRPC files, requires the official Go SDK at its pinned version, serves HTTP unless MCP_TRANSPORT says stdio, and is gofmt-clean and vets offline"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "api-mcp-${run.id}", "-t", "api", "-p", "mcp"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "api-mcp-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: tree
+        do: cli.run
+        with: { command: tree, args: ["api-mcp-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
+          present:
+            - "$.stdout_json.files['internal/adapters/handlers/mcp/tools.go']"
+            - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
+          absent:
+            - "$.stdout_json.files['internal/adapters/handlers/rest/routes.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/graphql/graphql.go']"
+            - "$.stdout_json.files['internal/adapters/handlers/grpc/users.go']"
+            - "$.stdout_json.files['internal/adapters/api/errors.go']"
+            - "$.stdout_json.files['docker-compose.yml']"
+      - id: go-mod
+        do: cli.run
+        with: { command: generate-gomod, args: ["api-mcp-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.direct:
+              github.com/google/uuid: "v1.6.0"
+              github.com/joho/godotenv: "v1.5.1"
+              github.com/modelcontextprotocol/go-sdk: "v1.9.1"
+      - id: env
+        do: cli.run
+        with: { command: generate-env, args: ["api-mcp-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.MCP_TRANSPORT: http }
+          keys:
+            $.stdout_json: [PROJECT_NAME, PORT, CORS_ALLOWED_ORIGINS, MCP_TRANSPORT]
+      - id: tools
+        do: cli.run
+        with: { command: read, args: ["api-mcp-${run.id}", "internal/adapters/handlers/mcp/tools.go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Name: \"list_users\"", "Name: \"get_user\"", "Name: \"create_user\"", "Name: \"rename_user\"", "Name: \"delete_user\""] }
+      - id: logger
+        do: cli.run
+        with: { command: read, args: ["api-mcp-${run.id}", "internal/adapters/loggers/slog/logger.go"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["os.Stderr"] }
+          excludes: { $.stdout_text: ["os.Stdout"] }
+      - id: gofmt
+        do: cli.run
+        with: { command: generate-gofmt, args: ["api-mcp-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_json.unformatted: [] }
+      - id: vet
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-vet, args: ["api-mcp-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          present: [$.stdout_json.packages]
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["api-mcp-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }

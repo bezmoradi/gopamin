@@ -17,7 +17,7 @@ type logger struct {
 }
 
 func New() shared.Logger {
-	return logger{logger: slog.New({{if .Observability}}traceHandler{slog.NewTextHandler(os.Stdout, nil)}{{else}}slog.NewTextHandler(os.Stdout, nil){{end}})}
+	return logger{logger: slog.New({{if .Observability}}traceHandler{slog.NewTextHandler(os.{{if .IsMCP}}Stderr{{else}}Stdout{{end}}, nil)}{{else}}slog.NewTextHandler(os.{{if .IsMCP}}Stderr{{else}}Stdout{{end}}, nil){{end}})}
 }
 
 func (l logger) Info(ctx context.Context, message string, args ...any) {
