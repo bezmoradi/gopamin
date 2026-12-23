@@ -94,10 +94,10 @@ func CORS(allowed []string) func(http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 {{- if .IsGRPC}}
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Connect-Protocol-Version, Connect-Timeout-Ms, Grpc-Timeout, X-Grpc-Web, X-User-Agent")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Connect-Protocol-Version, Connect-Timeout-Ms, Grpc-Timeout, X-Grpc-Web, X-User-Agent{{if .Transactional}}, Idempotency-Key{{end}}")
 				w.Header().Set("Access-Control-Expose-Headers", "Grpc-Status, Grpc-Message, Grpc-Status-Details-Bin")
 {{- else}}
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization{{if and .IsREST .Transactional}}, Idempotency-Key{{end}}{{if .IsMCP}}, Mcp-Protocol-Version, Mcp-Method, Mcp-Name{{end}}")
 {{- end}}
 				w.Header().Set("Access-Control-Max-Age", "600")
 			}

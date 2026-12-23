@@ -1,8 +1,15 @@
+{{- $owner := ""}}{{$ownerArg := ""}}{{if .Auth}}{{$owner = "owner, "}}{{$ownerArg = "owner string, "}}{{end -}}
+{{- $actor := ""}}{{if .Audit}}{{$actor = "owner, "}}{{end -}}
+{{- $records := or .UsesOutbox .Audit -}}
 package services
 
 import (
 	"context"
-{{- if .PublishesEvents}}
+{{- if .Transactional}}
+	"crypto/sha256"
+	"encoding/hex"
+{{- end}}
+{{- if .PublishesDirectly}}
 	"fmt"
 {{- end}}
 
@@ -12,7 +19,7 @@ import (
 
 type UserService struct {
 	repo ports.UserRepositoryInterface
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 	publisher ports.EventPublisher
 {{- end}}
 }
@@ -20,13 +27,13 @@ type UserService struct {
 func NewUserService(repo ports.UserRepositoryInterface) *UserService {
 	return &UserService{repo: repo}
 }
-{{if .PublishesEvents}}
+{{if .PublishesDirectly}}
 func (us *UserService) WithPublisher(publisher ports.EventPublisher) *UserService {
 	us.publisher = publisher
 	return us
 }
 {{end}}
-func (us *UserService) Index(ctx context.Context, limit int, cursor string) (domain.Page, error) {
+func (us *UserService) Index(ctx context.Context, {{$ownerArg}}limit int, cursor string) (domain.Page, error) {
 	if limit <= 0 {
 		limit = domain.DefaultPageLimit
 	}
@@ -34,24 +41,128 @@ func (us *UserService) Index(ctx context.Context, limit int, cursor string) (dom
 		limit = domain.MaxPageLimit
 	}
 
-	return us.repo.FetchAll(ctx, limit, cursor)
+	return us.repo.FetchAll(ctx, {{$owner}}limit, cursor)
 }
 
-func (us *UserService) Show(ctx context.Context, id string) (domain.User, error) {
-	return us.repo.Fetch(ctx, id)
+func (us *UserService) Show(ctx context.Context, {{$owner}}id string) (domain.User, error) {
+	return us.repo.Fetch(ctx, {{$owner}}id)
+}
+{{- if .Transactional}}
+
+func (us *UserService) Create(ctx context.Context, {{$owner}}name, idempotencyKey string) (string, error) {
+	user, err := domain.NewUser(name)
+	if err != nil {
+		return "", err
+	}
+	if idempotencyKey != "" {
+		if err := domain.ValidateIdempotencyKey(idempotencyKey); err != nil {
+			return "", err
+		}
+	}
+
+	var id string
+	err = us.repo.Transact(ctx, func(tx ports.UserTransaction) error {
+		if idempotencyKey != "" {
+			previousID, claimed, err := tx.ClaimIdempotencyKey(ctx, {{$owner}}idempotencyKey, requestHash(user))
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				id = previousID
+				return nil
+			}
+		}
+
+		var err error
+		if id, err = tx.Insert(ctx, {{$owner}}user); err != nil {
+			return err
+		}
+{{- if $records}}
+		if err := record(ctx, tx, {{$actor}}domain.Event{Kind: domain.UserCreated, UserID: id, Name: user.Name()}); err != nil {
+			return err
+		}
+{{- end}}
+		if idempotencyKey == "" {
+			return nil
+		}
+		return tx.CompleteIdempotencyKey(ctx, {{$owner}}idempotencyKey, id)
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
-func (us *UserService) Create(ctx context.Context, name string) (string, error) {
+func requestHash(user domain.User) string {
+	sum := sha256.Sum256([]byte(user.Name()))
+	return hex.EncodeToString(sum[:])
+}
+
+func (us *UserService) Update(ctx context.Context, {{$owner}}id, newName string) (domain.User, error) {
+	var user domain.User
+	err := us.repo.Transact(ctx, func(tx ports.UserTransaction) error {
+		var err error
+		if user, err = tx.Fetch(ctx, {{$owner}}id); err != nil {
+			return err
+		}
+		if err := user.Rename(newName); err != nil {
+			return err
+		}
+{{- if $records}}
+		if err := tx.Update(ctx, {{$owner}}user); err != nil {
+			return err
+		}
+		return record(ctx, tx, {{$actor}}domain.Event{Kind: domain.UserUpdated, UserID: user.ID(), Name: user.Name()})
+{{- else}}
+		return tx.Update(ctx, {{$owner}}user)
+{{- end}}
+	})
+	if err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
+func (us *UserService) Delete(ctx context.Context, {{$owner}}id string) error {
+	return us.repo.Transact(ctx, func(tx ports.UserTransaction) error {
+{{- if $records}}
+		if err := tx.Delete(ctx, {{$owner}}id); err != nil {
+			return err
+		}
+		return record(ctx, tx, {{$actor}}domain.Event{Kind: domain.UserDeleted, UserID: id})
+{{- else}}
+		return tx.Delete(ctx, {{$owner}}id)
+{{- end}}
+	})
+}
+{{- if $records}}
+
+func record(ctx context.Context, tx ports.UserTransaction, {{if .Audit}}actor string, {{end}}event domain.Event) error {
+{{- if and .UsesOutbox .Audit}}
+	if err := tx.Audit(ctx, actor, event); err != nil {
+		return err
+	}
+	return tx.Publish(ctx, event)
+{{- else if .Audit}}
+	return tx.Audit(ctx, actor, event)
+{{- else}}
+	return tx.Publish(ctx, event)
+{{- end}}
+}
+{{- end}}
+{{- else}}
+
+func (us *UserService) Create(ctx context.Context, {{$owner}}name string) (string, error) {
 	user, err := domain.NewUser(name)
 	if err != nil {
 		return "", err
 	}
 
-	id, err := us.repo.Insert(ctx, user)
+	id, err := us.repo.Insert(ctx, {{$owner}}user)
 	if err != nil {
 		return "", err
 	}
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 
 	if err := us.publish(ctx, domain.UserCreated, id, user.Name()); err != nil {
 		return "", err
@@ -72,8 +183,8 @@ func (us *UserService) CreateOnce(ctx context.Context, key string, name string) 
 }
 {{- end}}
 
-func (us *UserService) Update(ctx context.Context, id string, newName string) (domain.User, error) {
-	user, err := us.repo.Fetch(ctx, id)
+func (us *UserService) Update(ctx context.Context, {{$owner}}id, newName string) (domain.User, error) {
+	user, err := us.repo.Fetch(ctx, {{$owner}}id)
 	if err != nil {
 		return domain.User{}, err
 	}
@@ -82,10 +193,10 @@ func (us *UserService) Update(ctx context.Context, id string, newName string) (d
 		return domain.User{}, err
 	}
 
-	if err := us.repo.Update(ctx, user); err != nil {
+	if err := us.repo.Update(ctx, {{$owner}}user); err != nil {
 		return domain.User{}, err
 	}
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 
 	if err := us.publish(ctx, domain.UserUpdated, user.ID(), user.Name()); err != nil {
 		return domain.User{}, err
@@ -95,18 +206,18 @@ func (us *UserService) Update(ctx context.Context, id string, newName string) (d
 	return user, nil
 }
 
-func (us *UserService) Delete(ctx context.Context, id string) error {
-{{- if .PublishesEvents}}
-	if err := us.repo.Delete(ctx, id); err != nil {
+func (us *UserService) Delete(ctx context.Context, {{$owner}}id string) error {
+{{- if .PublishesDirectly}}
+	if err := us.repo.Delete(ctx, {{$owner}}id); err != nil {
 		return err
 	}
 
 	return us.publish(ctx, domain.UserDeleted, id, "")
 {{- else}}
-	return us.repo.Delete(ctx, id)
+	return us.repo.Delete(ctx, {{$owner}}id)
 {{- end}}
 }
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 
 func (us *UserService) publish(ctx context.Context, kind domain.EventKind, id, name string) error {
 	if us.publisher == nil {
@@ -117,4 +228,5 @@ func (us *UserService) publish(ctx context.Context, kind domain.EventKind, id, n
 	}
 	return nil
 }
+{{- end}}
 {{- end}}

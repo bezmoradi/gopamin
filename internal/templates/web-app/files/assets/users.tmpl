@@ -10,6 +10,9 @@
         <main>
             <h1>Users</h1>
             <form method="post" action="/users" class="inline">
+{{- if .Transactional}}
+                <input type="hidden" name="idempotency_key" value="{{`{{.IdempotencyKey}}`}}" />
+{{- end}}
                 <label for="name">Name</label>
                 <input id="name" name="name" required autocomplete="off" />
                 <button type="submit">Add user</button>

@@ -34,22 +34,26 @@ type Config struct {
 	issuer       string
 	audience     string
 	ttl          time.Duration
-	username     string
-	passwordHash passwordHash
+	users        map[string]passwordHash
+	unknownUser  passwordHash
 }
 
 func NewConfig(settings configs.Auth) (Config, error) {
-	hash, err := parsePasswordHash(settings.PasswordHash)
-	if err != nil {
-		return Config{}, fmt.Errorf("AUTH_PASSWORD_HASH: %w (make hash-password prints a valid one)", err)
+	users := make(map[string]passwordHash, len(settings.Users))
+	for _, user := range settings.Users {
+		hash, err := parsePasswordHash(user.PasswordHash)
+		if err != nil {
+			return Config{}, fmt.Errorf("AUTH_USERS: the hash of %q: %w (make hash-password prints a valid one)", user.Name, err)
+		}
+		users[user.Name] = hash
 	}
 	return Config{
 		secret:       []byte(settings.Secret),
 		issuer:       settings.Issuer,
 		audience:     settings.Audience,
 		ttl:          settings.TTL,
-		username:     settings.Username,
-		passwordHash: hash,
+		users:        users,
+		unknownUser:  passwordHash{iterations: hashIterations, salt: make([]byte, hashSaltLen), key: make([]byte, hashKeyLen)},
 	}, nil
 }
 
@@ -57,9 +61,16 @@ type ctxKey int
 
 const subjectKey ctxKey = 0
 
-func SubjectFrom(ctx context.Context) (string, bool) {
-	subject, ok := ctx.Value(subjectKey).(string)
-	return subject, ok
+func WithSubject(ctx context.Context, subject string) context.Context {
+	return context.WithValue(ctx, subjectKey, subject)
+}
+
+func Subject(ctx context.Context) string {
+	subject, _ := ctx.Value(subjectKey).(string)
+	if subject == "" {
+		panic("auth: no authenticated subject; serve this route behind the auth middleware")
+	}
+	return subject
 }
 
 func writeUnauthorized(w http.ResponseWriter, challenge string) {
@@ -96,6 +107,9 @@ func (cfg Config) verify(raw string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if claims.Subject == "" {
+		return "", jwt.ErrTokenInvalidSubject
+	}
 	return claims.Subject, nil
 }
 {{- if .IsGRPC}}
@@ -115,7 +129,7 @@ func Interceptor(cfg Config) connect.ServerInterceptor {
 			if err != nil {
 				return connect.NewError(connect.CodeUnauthenticated, "invalid token")
 			}
-			return next(context.WithValue(ctx, subjectKey, subject), spec, stream)
+			return next(WithSubject(ctx, subject), spec, stream)
 		}
 	}
 }
@@ -137,8 +151,7 @@ func Middleware(cfg Config) func(http.Handler) http.Handler {
 				return
 			}
 
-			ctx := context.WithValue(r.Context(), subjectKey, subject)
-			next.ServeHTTP(w, r.WithContext(ctx))
+			next.ServeHTTP(w, r.WithContext(WithSubject(r.Context(), subject)))
 		})
 	}
 }
@@ -186,9 +199,11 @@ func LoginHandler(cfg Config, logger shared.Logger) http.HandlerFunc {
 			return
 		}
 
-		passOK := cfg.passwordHash.matches(body.Password)
-		userOK := subtle.ConstantTimeCompare([]byte(body.Username), []byte(cfg.username)) == 1
-		if !userOK || !passOK {
+		hash, userOK := cfg.users[body.Username]
+		if !userOK {
+			hash = cfg.unknownUser
+		}
+		if passOK := hash.matches(body.Password); !userOK || !passOK {
 			logger.Warn(r.Context(), "auth.login.failure", "client", client, "known_user", userOK, "reason", "bad credentials")
 			writeUnauthorized(w, "")
 			return

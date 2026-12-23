@@ -1,0 +1,144 @@
+{{- $owner := ""}}{{$ownerArg := ""}}{{if .Auth}}{{$owner = "owner, "}}{{$ownerArg = "owner string, "}}{{end -}}
+{{- $system := .Database}}{{if eq .Database "postgres"}}{{$system = "postgresql"}}{{else if eq .Database "dynamodb"}}{{$system = "aws.dynamodb"}}{{end -}}
+{{- $writer := "TracedRepository"}}{{if .Transactional}}{{$writer = "tracedTransaction"}}{{end -}}
+package observability
+
+import (
+	"context"
+	"errors"
+
+	"{{.Name}}/internal/core/user/domain"
+	"{{.Name}}/internal/core/user/ports"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+)
+
+type TracedRepository struct {
+	next ports.UserRepositoryInterface
+}
+
+func TraceRepository(next ports.UserRepositoryInterface) TracedRepository {
+	return TracedRepository{next: next}
+}
+
+func startQuery(ctx context.Context, operation string) (context.Context, func(error)) {
+	ctx, span := otel.Tracer("{{.Name}}").Start(ctx, "users."+operation,
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(
+			attribute.String("db.system.name", "{{$system}}"),
+			attribute.String("db.collection.name", "users"),
+			attribute.String("db.operation.name", operation),
+		),
+	)
+	return ctx, func(err error) {
+		if err != nil && !expected(err) {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, operation+" failed")
+		}
+		span.End()
+	}
+}
+
+func expected(err error) bool {
+	return domain.IsValidationError(err) ||
+		errors.Is(err, domain.ErrUserNotFound) ||
+{{- if .Transactional}}
+		errors.Is(err, domain.ErrIdempotencyKeyReused) ||
+{{- end}}
+		errors.Is(err, domain.ErrInvalidCursor)
+}
+
+func (r TracedRepository) Fetch(ctx context.Context, {{$owner}}id string) (user domain.User, err error) {
+	ctx, end := startQuery(ctx, "fetch")
+	defer func() { end(err) }()
+	return r.next.Fetch(ctx, {{$owner}}id)
+}
+
+func (r TracedRepository) FetchAll(ctx context.Context, {{$ownerArg}}limit int, cursor string) (page domain.Page, err error) {
+	ctx, end := startQuery(ctx, "fetch_all")
+	defer func() { end(err) }()
+	return r.next.FetchAll(ctx, {{$owner}}limit, cursor)
+}
+{{- if .Transactional}}
+
+func (r TracedRepository) Transact(ctx context.Context, work func(ports.UserTransaction) error) (err error) {
+	ctx, end := startQuery(ctx, "transaction")
+	defer func() { end(err) }()
+	return r.next.Transact(ctx, func(tx ports.UserTransaction) error {
+		return work(tracedTransaction{next: tx, span: trace.SpanFromContext(ctx)})
+	})
+}
+
+type tracedTransaction struct {
+	next ports.UserTransaction
+	span trace.Span
+}
+
+func (r tracedTransaction) start(ctx context.Context, operation string) (context.Context, func(error)) {
+	return startQuery(trace.ContextWithSpan(ctx, r.span), operation)
+}
+
+func (r tracedTransaction) ClaimIdempotencyKey(ctx context.Context, {{$owner}}key, requestHash string) (previousID string, claimed bool, err error) {
+	ctx, end := r.start(ctx, "claim_idempotency_key")
+	defer func() { end(err) }()
+	return r.next.ClaimIdempotencyKey(ctx, {{$owner}}key, requestHash)
+}
+
+func (r tracedTransaction) CompleteIdempotencyKey(ctx context.Context, {{$owner}}key, userID string) (err error) {
+	ctx, end := r.start(ctx, "complete_idempotency_key")
+	defer func() { end(err) }()
+	return r.next.CompleteIdempotencyKey(ctx, {{$owner}}key, userID)
+}
+
+func (r tracedTransaction) Fetch(ctx context.Context, {{$owner}}id string) (user domain.User, err error) {
+	ctx, end := r.start(ctx, "fetch")
+	defer func() { end(err) }()
+	return r.next.Fetch(ctx, {{$owner}}id)
+}
+{{- if .UsesOutbox}}
+
+func (r tracedTransaction) Publish(ctx context.Context, event domain.Event) (err error) {
+	ctx, end := r.start(ctx, "outbox_insert")
+	defer func() { end(err) }()
+	return r.next.Publish(ctx, event)
+}
+{{- end}}
+{{- if .Audit}}
+
+func (r tracedTransaction) Audit(ctx context.Context, actor string, event domain.Event) (err error) {
+	ctx, end := r.start(ctx, "audit_insert")
+	defer func() { end(err) }()
+	return r.next.Audit(ctx, actor, event)
+}
+{{- end}}
+{{- end}}
+{{- $start := "startQuery"}}{{if .Transactional}}{{$start = "r.start"}}{{end}}
+
+func (r {{$writer}}) Insert(ctx context.Context, {{$ownerArg}}user domain.User) (id string, err error) {
+	ctx, end := {{$start}}(ctx, "insert")
+	defer func() { end(err) }()
+	return r.next.Insert(ctx, {{$owner}}user)
+}
+
+func (r {{$writer}}) Update(ctx context.Context, {{$ownerArg}}user domain.User) (err error) {
+	ctx, end := {{$start}}(ctx, "update")
+	defer func() { end(err) }()
+	return r.next.Update(ctx, {{$owner}}user)
+}
+
+func (r {{$writer}}) Delete(ctx context.Context, {{$owner}}id string) (err error) {
+	ctx, end := {{$start}}(ctx, "delete")
+	defer func() { end(err) }()
+	return r.next.Delete(ctx, {{$owner}}id)
+}
+{{- if eq .ProjectType "worker"}}
+
+func (r TracedRepository) InsertOnce(ctx context.Context, key string, user domain.User) (err error) {
+	ctx, end := startQuery(ctx, "insert_once")
+	defer func() { end(err) }()
+	return r.next.InsertOnce(ctx, key, user)
+}
+{{- end}}

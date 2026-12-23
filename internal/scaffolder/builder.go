@@ -28,7 +28,8 @@ func (g *generator) envFile(keys ...string) {
 	example := *g.p
 	example.Secrets = project.Secrets{
 		JWTSecret:            "change-me-to-at-least-32-random-bytes",
-		AuthPasswordHash:     "change-me-run-make-hash-password",
+		AdminPasswordHash:    "change-me-run-make-hash-password",
+		DemoPasswordHash:     "change-me-run-make-hash-password",
 		DatabasePassword:     "change-me",
 		DatabaseRootPassword: "change-me",
 		BrokerPassword:       "change-me",
@@ -69,6 +70,7 @@ func buildCommon(g *generator) {
 	g.file("gitignore")
 	g.file("license")
 	g.file("agents")
+	g.file("manifest")
 	if p.CI != "" {
 		g.file(ciRecipes[p.CI])
 	}
@@ -81,10 +83,15 @@ func buildCommon(g *generator) {
 
 	if p.Broker != "" {
 		g.file(p.Broker + "-microservice-broker")
-		g.file("user-events")
 		g.file("events")
 		g.need(workerRecipes[p.Broker]...)
 		g.need("github.com/google/uuid")
+	}
+	if p.Broker != "" || p.Audit {
+		g.file("user-events")
+	}
+	if p.TracesDatabase() {
+		g.file("traced-repository")
 	}
 	if p.HasObservability() {
 		g.file("observability")
@@ -167,7 +174,7 @@ var observabilityPackages = []string{
 
 func buildDatabase(g *generator, database string) {
 	for _, key := range coreRepositoryFiles {
-		if key == "user-service" && g.p.PublishesEvents() {
+		if key == "user-service" && g.p.PublishesDirectly() {
 			g.file("event-publisher-interface")
 		}
 		g.file(key)
@@ -181,6 +188,18 @@ func buildDatabase(g *generator, database string) {
 	if g.p.IsRelational() {
 		g.file("migration-up")
 		g.file("migration-down")
+	}
+	if g.p.Transactional() {
+		g.file("migration-idempotency-up")
+		g.file("migration-idempotency-down")
+	}
+	if g.p.UsesOutbox() {
+		g.file("migration-outbox-up")
+		g.file("migration-outbox-down")
+	}
+	if g.p.Audit {
+		g.file("migration-audit-up")
+		g.file("migration-audit-down")
 	}
 	if database == "sqlite" {
 		g.file("migrations-embed")

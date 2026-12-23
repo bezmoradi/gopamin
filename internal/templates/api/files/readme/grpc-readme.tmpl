@@ -20,12 +20,16 @@ grpcurl -plaintext -import-path proto -proto user/v1/user.proto{{if .Auth}} \
 -H 'Authorization: Bearer <JWT>'{{end}} \
 -d '{"name": "John Doe"}' localhost:8080 user.v1.UserService/CreateUser
 ```
+{{- if .Transactional}}
+
+Send `idempotency-key: <UUID>` metadata (grpcurl's `-H`) with `CreateUser` to make it safe to retry: the same key and name within 24 hours return the first user's id.
+{{- end}}
 
 The generated Go code lives in `internal/adapters/proto/user/v1` (`user.pb.go`, `user.connect.go`). Edit the `.proto`, then run `make generate`, which lints it and writes that code again with pinned `buf`, `protoc-gen-go` and `protoc-gen-connect-go`; never edit the generated files by hand. The handler, `internal/adapters/handlers/grpc/users.go`, implements the generated `UserServiceHandler` interface.
 {{if .Auth}}
 ### Authentication
 
-Every `UserService` call requires a JWT **bearer token** — without a valid one the call fails with `UNAUTHENTICATED`. Get a token from `POST /login` (plain JSON, not gRPC), then send it as `Authorization: Bearer <JWT>` metadata (as shown above). The gRPC health service and reflection need no token. The username is `AUTH_USERNAME` in `.env`; the password was printed once when the project was generated, and `.env` keeps only its hash (`AUTH_PASSWORD_HASH`). To set a new password, run `make hash-password` and put its output in `.env`.
+Every `UserService` call requires a JWT **bearer token** — without a valid one the call fails with `UNAUTHENTICATED`. Get a token from `POST /login` (plain JSON, not gRPC), then send it as `Authorization: Bearer <JWT>` metadata (as shown above). The gRPC health service and reflection need no token. There are two users, `admin` and `demo`; their passwords were printed once when the project was generated, and `.env` keeps only their hashes (`AUTH_USERS`). To set a new password, run `make hash-password` and put its output there. Each user sees and changes only the users it created: another one's answer is `NOT_FOUND`.
 
 ```text
 curl --location 'http://localhost:8080/login' --header 'Content-Type: application/json' \

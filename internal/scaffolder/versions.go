@@ -10,6 +10,8 @@ var modulePins = map[string]string{
 
 	"github.com/graph-gophers/graphql-go": "v1.11.2",
 
+	"github.com/modelcontextprotocol/go-sdk": "v1.9.1",
+
 	"connectrpc.com/connect/v2":     "v2.1.0",
 	"connectrpc.com/grpchealth/v2":  "v2.1.0",
 	"connectrpc.com/grpcreflect/v2": "v2.0.0",

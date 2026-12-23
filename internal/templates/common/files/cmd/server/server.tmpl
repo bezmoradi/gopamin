@@ -27,7 +27,7 @@ import (
 	userv1 "{{.Name}}/internal/adapters/proto/user/v1"
 {{- end}}
 	"{{.Name}}/internal/core/shared"
-{{- if or .IsGRPC .Observability}}
+{{- if or .IsGRPC .IsMCP .Observability}}
 {{if .IsGRPC}}
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -37,13 +37,21 @@ import (
 	"connectrpc.com/otelconnect"
 {{- end}}
 {{- end}}
+{{- if .IsMCP}}
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+{{- end}}
 {{- if $otelhttp}}
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 {{- end}}
 {{- end}}
 )
 
-func Serve(ctx context.Context, cfg configs.Config, app {{if .IsGRPC}}userv1.UserServiceHandler{{else}}http.Handler{{end}}, logger shared.Logger, checks ...health.Check) error {
+func Serve(ctx context.Context, cfg configs.Config, app {{if .IsGRPC}}userv1.UserServiceHandler{{else if .IsMCP}}*mcp.Server{{else}}http.Handler{{end}}, logger shared.Logger, checks ...health.Check) error {
+{{- if .IsMCP}}
+	if cfg.MCP.Stdio {
+		return serveStdio(ctx, {{if .Auth}}cfg, {{end}}app, logger)
+	}
+{{- end}}
 	port := cfg.HTTP.Port
 
 {{- if .Observability}}
@@ -132,8 +140,16 @@ func Serve(ctx context.Context, cfg configs.Config, app {{if .IsGRPC}}userv1.Use
 	protocols.SetHTTP1(true)
 	protocols.SetUnencryptedHTTP2(true)
 {{- else}}
-	mux.Handle("{{if .IsGraphQL}}/graphql{{else}}/{{end}}", {{if .Observability}}{{if $routes}}withRoute({{end}}otelhttp.NewHandler({{end}}middleware.Chain(
+	mux.Handle("{{if .IsGraphQL}}/graphql{{else if .IsMCP}}/mcp{{else}}/{{end}}", {{if .Observability}}{{if $routes}}withRoute({{end}}otelhttp.NewHandler({{end}}middleware.Chain(
+{{- if .IsMCP}}
+		mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return app }, &mcp.StreamableHTTPOptions{
+			Stateless:                    true,
+			JSONResponse:                 true,
+			PropagateRequestCancellation: true,
+		}),
+{{- else}}
 		app,
+{{- end}}
 		middleware.Recover(logger),
 		middleware.RequestLogger(logger),
 		middleware.CORS(allowedOrigins),
@@ -164,6 +180,8 @@ func Serve(ctx context.Context, cfg configs.Config, app {{if .IsGRPC}}userv1.Use
 	logger.Info(ctx, fmt.Sprintf("The gRPC service %s is accessible at localhost:%s (gRPC, gRPC-Web and Connect)", userv1.UserServiceName, port))
 {{- else if .IsGraphQL}}
 	logger.Info(ctx, fmt.Sprintf("The GraphQL server is accessible at http://localhost:%s/graphql", port))
+{{- else if .IsMCP}}
+	logger.Info(ctx, fmt.Sprintf("The MCP server is accessible at http://localhost:%s/mcp (streamable HTTP)", port))
 {{- else if eq .ProjectType "web-app"}}
 	logger.Info(ctx, fmt.Sprintf("The web server is accessible at http://localhost:%s/users", port))
 {{- else}}
@@ -185,6 +203,29 @@ func Serve(ctx context.Context, cfg configs.Config, app {{if .IsGRPC}}userv1.Use
 	}
 	return nil
 }
+{{- if .IsMCP}}
+
+func serveStdio(ctx context.Context, {{if .Auth}}cfg configs.Config, {{end}}app *mcp.Server, logger shared.Logger) error {
+{{- if .Observability}}
+	otelShutdown, err := observability.Setup(context.Background(), logger)
+	if err != nil {
+		logger.Error(ctx, "otel setup failed; continuing without telemetry", "error", err)
+	}
+	defer func() {
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = otelShutdown(flushCtx)
+	}()
+
+{{- end}}
+	logger.Info(ctx, "The MCP server is reading requests from stdin and answering on stdout"{{if .Auth}}, "user", cfg.MCP.StdioUser{{end}})
+	{{if .Observability}}err = {{else}}err := {{end}}app.Run({{if .Auth}}auth.WithSubject(ctx, cfg.MCP.StdioUser){{else}}ctx{{end}}, &mcp.StdioTransport{})
+	if ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+{{- end}}
 {{- if $otelhttp}}
 
 func publicEndpoint(*http.Request) bool {

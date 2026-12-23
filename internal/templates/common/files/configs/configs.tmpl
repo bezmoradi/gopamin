@@ -14,7 +14,7 @@ import (
 {{- end}}
 	"os"
 	"path/filepath"
-{{- if $checksURL}}
+{{- if or $checksURL (and .IsMCP .Auth)}}
 	"slices"
 {{- end}}
 {{- if or .HasHTTP $boolean}}
@@ -40,6 +40,9 @@ type Config struct {
 {{- end}}
 {{- if .Auth}}
 	Auth Auth
+{{- end}}
+{{- if .IsMCP}}
+	MCP MCP
 {{- end}}
 }
 {{- if .HasHTTP}}
@@ -109,8 +112,21 @@ type Auth struct {
 	Issuer       string
 	Audience     string
 	TTL          time.Duration
-	Username     string
+	Users        []AuthUser
+}
+
+type AuthUser struct {
+	Name         string
 	PasswordHash string
+}
+{{- end}}
+{{- if .IsMCP}}
+
+type MCP struct {
+	Stdio bool
+{{- if .Auth}}
+	StdioUser string
+{{- end}}
 }
 {{- end}}
 
@@ -130,6 +146,9 @@ func Load() (Config, error) {
 {{- end}}
 {{- if .Auth}}
 	cfg.Auth = l.auth()
+{{- end}}
+{{- if .IsMCP}}
+	cfg.MCP = l.mcp({{if .Auth}}cfg.Auth.Users{{end}})
 {{- end}}
 	if len(l.problems) > 0 {
 		return Config{}, fmt.Errorf("invalid configuration (.env or the environment): %s", strings.Join(l.problems, "; "))
@@ -267,8 +286,7 @@ func (l *loader) auth() Auth {
 		Secret:       l.required("JWT_SECRET"),
 		Issuer:       l.required("JWT_ISSUER"),
 		Audience:     l.required("JWT_AUDIENCE"),
-		Username:     l.required("AUTH_USERNAME"),
-		PasswordHash: l.required("AUTH_PASSWORD_HASH"),
+		Users:        l.authUsers(),
 	}
 	if n := len(a.Secret); n > 0 && n < minSecretLen {
 		l.errorf("JWT_SECRET must be at least %d bytes", minSecretLen)
@@ -279,6 +297,47 @@ func (l *loader) auth() Auth {
 	}
 	a.TTL = ttl
 	return a
+}
+
+func (l *loader) authUsers() []AuthUser {
+	var users []AuthUser
+	seen := map[string]bool{}
+	for entry := range strings.SplitSeq(l.required("AUTH_USERS"), ",") {
+		if entry = strings.TrimSpace(entry); entry == "" {
+			continue
+		}
+		name, hash, ok := strings.Cut(entry, "=")
+		if !ok || name == "" || hash == "" {
+			l.errorf("AUTH_USERS must hold comma-separated <name>=<hash> pairs")
+			return nil
+		}
+		if seen[name] {
+			l.errorf("AUTH_USERS names %q twice", name)
+		}
+		seen[name] = true
+		users = append(users, AuthUser{Name: name, PasswordHash: hash})
+	}
+	return users
+}
+{{- end}}
+{{- if .IsMCP}}
+
+func (l *loader) mcp({{if .Auth}}users []AuthUser{{end}}) MCP {
+	var m MCP
+	switch transport := l.optional("MCP_TRANSPORT", "http"); transport {
+	case "http":
+	case "stdio":
+		m.Stdio = true
+{{- if .Auth}}
+		m.StdioUser = l.required("MCP_STDIO_USER")
+		if m.StdioUser != "" && !slices.ContainsFunc(users, func(u AuthUser) bool { return u.Name == m.StdioUser }) {
+			l.errorf("MCP_STDIO_USER %q is not one of AUTH_USERS", m.StdioUser)
+		}
+{{- end}}
+	default:
+		l.errorf("MCP_TRANSPORT %q is not http or stdio", transport)
+	}
+	return m
 }
 {{- end}}
 

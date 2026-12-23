@@ -41,12 +41,20 @@ func (router router) fail(w http.ResponseWriter, r *http.Request, operation stri
 	case errors.Is(err, domain.ErrUserNotFound):
 		web.RenderError(w, http.StatusNotFound, "No user has this ID.")
 		return
+{{- if .Transactional}}
+	case errors.Is(err, domain.ErrIdempotencyKeyInvalid):
+		web.RenderError(w, http.StatusBadRequest, "The form's idempotency key is not valid. Reload the page and send the form again.")
+		return
+	case errors.Is(err, domain.ErrIdempotencyKeyReused):
+		web.RenderError(w, http.StatusUnprocessableEntity, "This form was already sent with another name. Reload the page and send it again.")
+		return
+{{- end}}
 	case errors.Is(err, domain.ErrInvalidCursor):
 		web.RenderError(w, http.StatusBadRequest, "This page link is not valid. Start again from the first page.")
 		return
 	}
 	router.logger.Error(r.Context(), operation+" failed", "error", err)
-{{- if .PublishesEvents}}
+{{- if .PublishesDirectly}}
 	if errors.Is(err, domain.ErrEventPublishFailed) {
 		web.RenderError(w, http.StatusInternalServerError, "Event publish failure")
 		return

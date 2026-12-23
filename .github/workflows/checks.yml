@@ -63,6 +63,7 @@ jobs:
           -t api -b kafka -d postgres -o otel -a jwt -s swagger -c github
           -t api -p graphql -b rabbitmq -d mysql -a jwt
           -t api -p grpc -b redis -d mongodb -o otel -a jwt
+          -t api -p mcp -b redis -d sqlite -a jwt -o otel --audit
           -t web-app -b rabbitmq -d sqlite -o otel
           -t worker -b redis -d cassandra -o otel
           -t worker -b kafka -d dynamodb

@@ -1,6 +1,9 @@
 package web
 
 import (
+{{- if .Transactional}}
+	"crypto/rand"
+{{- end}}
 	"errors"
 	"net/http"
 
@@ -16,7 +19,7 @@ func (router router) CreateUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := router.service.Create(r.Context(), name)
+	id, err := router.service.Create(r.Context(), name{{if .Transactional}}, r.PostForm.Get("idempotency_key"){{end}})
 	if err != nil {
 		router.fail(w, r, "create user", err)
 		return
@@ -58,7 +61,13 @@ func (router router) IndexHandler(w http.ResponseWriter, r *http.Request) {
 	page := struct {
 		domain.Page
 		Paged bool
-	}{result, cursor != ""}
+{{- if .Transactional}}
+		IdempotencyKey string
+{{- end}}
+	}{result, cursor != ""{{if .Transactional}}, rand.Text(){{end}}}
+{{- if .Transactional}}
+	w.Header().Set("Cache-Control", "no-store")
+{{- end}}
 	if err := web.Render(w, "users.html", page); err != nil {
 		router.fail(w, r, "render page", err)
 	}

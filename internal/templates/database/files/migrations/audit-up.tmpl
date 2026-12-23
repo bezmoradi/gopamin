@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS audit_log (
+{{- if eq .Database "postgres"}}
+    id BIGSERIAL PRIMARY KEY,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    actor VARCHAR(255) NOT NULL,
+{{- else if eq .Database "sqlite"}}
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    occurred_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    actor TEXT NOT NULL,
+{{- else}}
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    occurred_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    actor VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+{{- end}}
+    action VARCHAR(64) NOT NULL,
+    resource_id VARCHAR(64) NOT NULL
+);

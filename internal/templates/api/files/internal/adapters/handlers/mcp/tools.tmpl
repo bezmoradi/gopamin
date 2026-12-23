@@ -1,0 +1,174 @@
+{{- $caller := ""}}{{if .Auth}}{{$caller = "auth.Subject(ctx), "}}{{end -}}
+package mcp
+
+import (
+	"context"
+	"errors"
+
+{{- if .Auth}}
+	"{{.Name}}/internal/adapters/handlers/auth"
+{{- end}}
+	"{{.Name}}/internal/core/shared"
+	"{{.Name}}/internal/core/user/domain"
+	"{{.Name}}/internal/core/user/ports"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+{{- if .Observability}}
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
+{{- end}}
+)
+
+const serverVersion = "0.1.0"
+
+type User struct {
+	ID   string `json:"id" jsonschema:"the user's id"`
+	Name string `json:"name" jsonschema:"the user's name"`
+}
+
+type listInput struct {
+	Limit  int    `json:"limit,omitempty" jsonschema:"page size, 20 by default and at most 100"`
+	Cursor string `json:"cursor,omitempty" jsonschema:"next_cursor of the previous page"`
+}
+
+type listOutput struct {
+	Users      []User `json:"users"`
+	NextCursor string `json:"next_cursor,omitempty" jsonschema:"cursor of the next page, absent on the last one"`
+}
+
+type idInput struct {
+	ID string `json:"id" jsonschema:"the user's id"`
+}
+
+type createInput struct {
+	Name string `json:"name" jsonschema:"the new user's name, 1 to 100 characters"`
+{{- if .Transactional}}
+	IdempotencyKey string `json:"idempotency_key,omitempty" jsonschema:"a unique value such as a UUID; a retry with the same key within 24 hours returns the user already created"`
+{{- end}}
+}
+
+type createOutput struct {
+	ID string `json:"id" jsonschema:"the new user's id"`
+}
+
+type renameInput struct {
+	ID   string `json:"id" jsonschema:"the user's id"`
+	Name string `json:"name" jsonschema:"the user's new name, 1 to 100 characters"`
+}
+
+type deleteOutput struct {
+	Deleted bool `json:"deleted"`
+}
+
+type tools struct {
+	service ports.UserServiceInterface
+	logger  shared.Logger
+}
+
+func NewServer(service ports.UserServiceInterface, logger shared.Logger) *mcp.Server {
+	server := mcp.NewServer(&mcp.Implementation{Name: "{{.Binary}}", Version: serverVersion}, &mcp.ServerOptions{
+		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}},
+	})
+	t := &tools{service: service, logger: logger}
+	closed := false
+	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}
+	additive := &mcp.ToolAnnotations{DestructiveHint: &closed, OpenWorldHint: &closed}
+	destructive := true
+
+	add(server, t, &mcp.Tool{Name: "list_users", Description: "List users, one page at a time.", Annotations: readOnly}, t.list)
+	add(server, t, &mcp.Tool{Name: "get_user", Description: "Get one user by id.", Annotations: readOnly}, t.get)
+	add(server, t, &mcp.Tool{Name: "create_user", Description: "Create a user and return its id.", Annotations: additive}, t.create)
+	add(server, t, &mcp.Tool{Name: "rename_user", Description: "Replace a user's name.", Annotations: &mcp.ToolAnnotations{
+		DestructiveHint: &destructive, IdempotentHint: true, OpenWorldHint: &closed,
+	}}, t.rename)
+	add(server, t, &mcp.Tool{Name: "delete_user", Description: "Delete a user permanently.", Annotations: &mcp.ToolAnnotations{
+		DestructiveHint: &destructive, IdempotentHint: true, OpenWorldHint: &closed,
+	}}, t.delete)
+	return server
+}
+
+func add[In, Out any](server *mcp.Server, t *tools, tool *mcp.Tool, handle func(context.Context, In) (Out, error)) {
+	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, input In) (_ *mcp.CallToolResult, output Out, err error) {
+{{- if .Observability}}
+		ctx, span := otel.Tracer("{{.Name}}").Start(ctx, "tools/call "+tool.Name)
+		defer func() {
+			if err != nil {
+				span.SetStatus(codes.Error, "tool failed")
+			}
+			span.End()
+		}()
+{{- end}}
+		defer func() {
+			if r := recover(); r != nil {
+				t.logger.Error(ctx, tool.Name+" panicked", "panic", r)
+				err = errInternal
+			}
+		}()
+		output, err = handle(ctx, input)
+		return nil, output, t.sanitize(ctx, tool.Name, err)
+	})
+}
+
+var errInternal = errors.New("internal server error")
+{{- if .PublishesDirectly}}
+
+var errEventPublish = errors.New("event publish failure: the change was saved, so don't repeat it")
+{{- end}}
+
+func (t *tools) sanitize(ctx context.Context, tool string, err error) error {
+	if err == nil ||
+		domain.IsValidationError(err) ||
+		errors.Is(err, domain.ErrUserNotFound) ||
+{{- if .Transactional}}
+		errors.Is(err, domain.ErrIdempotencyKeyInvalid) ||
+		errors.Is(err, domain.ErrIdempotencyKeyReused) ||
+{{- end}}
+		errors.Is(err, domain.ErrInvalidCursor) {
+		return err
+	}
+	t.logger.Error(ctx, tool+" failed", "error", err)
+{{- if .PublishesDirectly}}
+	if errors.Is(err, domain.ErrEventPublishFailed) {
+		return errEventPublish
+	}
+{{- end}}
+	return errInternal
+}
+
+func (t *tools) list(ctx context.Context, input listInput) (listOutput, error) {
+	page, err := t.service.Index(ctx, {{$caller}}input.Limit, input.Cursor)
+	if err != nil {
+		return listOutput{}, err
+	}
+	users := make([]User, 0, len(page.Items))
+	for _, user := range page.Items {
+		users = append(users, User{ID: user.ID(), Name: user.Name()})
+	}
+	return listOutput{Users: users, NextCursor: page.NextCursor}, nil
+}
+
+func (t *tools) get(ctx context.Context, input idInput) (User, error) {
+	user, err := t.service.Show(ctx, {{$caller}}input.ID)
+	if err != nil {
+		return User{}, err
+	}
+	return User{ID: user.ID(), Name: user.Name()}, nil
+}
+
+func (t *tools) create(ctx context.Context, input createInput) (createOutput, error) {
+	id, err := t.service.Create(ctx, {{$caller}}input.Name{{if .Transactional}}, input.IdempotencyKey{{end}})
+	return createOutput{ID: id}, err
+}
+
+func (t *tools) rename(ctx context.Context, input renameInput) (User, error) {
+	user, err := t.service.Update(ctx, {{$caller}}input.ID, input.Name)
+	if err != nil {
+		return User{}, err
+	}
+	return User{ID: user.ID(), Name: user.Name()}, nil
+}
+
+func (t *tools) delete(ctx context.Context, input idInput) (deleteOutput, error) {
+	err := t.service.Delete(ctx, {{$caller}}input.ID)
+	return deleteOutput{Deleted: err == nil}, err
+}

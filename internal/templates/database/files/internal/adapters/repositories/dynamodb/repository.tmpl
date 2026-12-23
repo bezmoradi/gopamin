@@ -1,3 +1,4 @@
+{{- $owner := ""}}{{$ownerArg := ""}}{{if .Auth}}{{$owner = "owner, "}}{{$ownerArg = "owner string, "}}{{end -}}
 package dynamodb
 
 import (
@@ -89,12 +90,29 @@ func (r *Repository) ensureTable(ctx context.Context) error {
 				AttributeName: aws.String("id"),
 				AttributeType: types.ScalarAttributeTypeS,
 			},
+{{- if .Auth}}
+			{
+				AttributeName: aws.String("owner_id"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+{{- end}}
 		},
 		KeySchema: []types.KeySchemaElement{
+{{- if .Auth}}
+			{
+				AttributeName: aws.String("owner_id"),
+				KeyType:       types.KeyTypeHash,
+			},
+			{
+				AttributeName: aws.String("id"),
+				KeyType:       types.KeyTypeRange,
+			},
+{{- else}}
 			{
 				AttributeName: aws.String("id"),
 				KeyType:       types.KeyTypeHash,
 			},
+{{- end}}
 		},
 		TableName:   aws.String(tableName),
 		BillingMode: types.BillingModePayPerRequest,
@@ -115,13 +133,16 @@ func validID(id string) bool {
 	return err == nil
 }
 
-func (r *Repository) Insert(ctx context.Context, user domain.User) (string, error) {
+func (r *Repository) Insert(ctx context.Context, {{$ownerArg}}user domain.User) (string, error) {
 	name := user.Name()
 	id := uuid.New()
 
 	item := map[string]types.AttributeValue{
 		"id":        &types.AttributeValueMemberS{Value: id.String()},
 		"firstName": &types.AttributeValueMemberS{Value: name},
+{{- if .Auth}}
+		"owner_id": &types.AttributeValueMemberS{Value: owner},
+{{- end}}
 	}
 	_, err := r.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName:           aws.String(tableName),
@@ -157,7 +178,7 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return err
 }
 
-{{end}}func (r *Repository) Update(ctx context.Context, user domain.User) error {
+{{end}}func (r *Repository) Update(ctx context.Context, {{$ownerArg}}user domain.User) error {
 	id, updatedName := user.ID(), user.Name()
 	if !validID(id) {
 		return domain.ErrUserNotFound
@@ -172,6 +193,9 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 		TableName: aws.String(tableName),
 		Key: map[string]types.AttributeValue{
 			"id": &types.AttributeValueMemberS{Value: id},
+{{- if .Auth}}
+			"owner_id": &types.AttributeValueMemberS{Value: owner},
+{{- end}}
 		},
 		UpdateExpression:          aws.String(updateExpression),
 		ExpressionAttributeValues: expressionAttributeValues,
@@ -190,7 +214,7 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return nil
 }
 
-func (r *Repository) Delete(ctx context.Context, id string) error {
+func (r *Repository) Delete(ctx context.Context, {{$owner}}id string) error {
 	if !validID(id) {
 		return domain.ErrUserNotFound
 	}
@@ -199,6 +223,9 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 		TableName: aws.String(tableName),
 		Key: map[string]types.AttributeValue{
 			"id": &types.AttributeValueMemberS{Value: id},
+{{- if .Auth}}
+			"owner_id": &types.AttributeValueMemberS{Value: owner},
+{{- end}}
 		},
 		ReturnValues: "ALL_OLD",
 	}
@@ -215,7 +242,7 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) {
+func (r *Repository) Fetch(ctx context.Context, {{$owner}}id string) (domain.User, error) {
 	if !validID(id) {
 		return domain.User{}, domain.ErrUserNotFound
 	}
@@ -225,6 +252,9 @@ func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) 
 		ConsistentRead: aws.Bool(true),
 		Key: map[string]types.AttributeValue{
 			"id": &types.AttributeValueMemberS{Value: id},
+{{- if .Auth}}
+			"owner_id": &types.AttributeValueMemberS{Value: owner},
+{{- end}}
 		},
 	}
 
@@ -246,15 +276,26 @@ func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) 
 	return mapDynamodbToUser(user), nil
 }
 
-func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (domain.Page, error) {
+func (r *Repository) FetchAll(ctx context.Context, {{$ownerArg}}limit int, cursor string) (domain.Page, error) {
 	if limit < 1 {
 		limit = 1
 	}
 
+{{- if .Auth}}
+	input := &dynamodb.QueryInput{
+		TableName:              aws.String(tableName),
+		Limit:                  aws.Int32(int32(limit)),
+		KeyConditionExpression: aws.String("owner_id = :owner"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":owner": &types.AttributeValueMemberS{Value: owner},
+		},
+	}
+{{- else}}
 	input := &dynamodb.ScanInput{
 		TableName: aws.String(tableName),
 		Limit:     aws.Int32(int32(limit)),
 	}
+{{- end}}
 	if cursor != "" {
 		decoded, err := base64.RawURLEncoding.DecodeString(cursor)
 		if err != nil || !validID(string(decoded)) {
@@ -262,10 +303,13 @@ func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (do
 		}
 		input.ExclusiveStartKey = map[string]types.AttributeValue{
 			"id": &types.AttributeValueMemberS{Value: string(decoded)},
+{{- if .Auth}}
+			"owner_id": &types.AttributeValueMemberS{Value: owner},
+{{- end}}
 		}
 	}
 
-	out, err := r.db.Scan(ctx, input)
+	out, err := r.db.{{if .Auth}}Query{{else}}Scan{{end}}(ctx, input)
 	if err != nil {
 		return domain.Page{}, err
 	}

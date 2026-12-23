@@ -1,3 +1,4 @@
+{{- $repo := "db"}}{{if .TracesDatabase}}{{$repo = "observability.TraceRepository(db)"}}{{end -}}
 package main
 
 import (
@@ -8,10 +9,13 @@ import (
 {{- end}}
 	"os"
 	"os/signal"
-{{- if .Broker}}
+{{- if or .Broker .Transactional}}
 	"sync"
 {{- end}}
 	"syscall"
+{{- if .Transactional}}
+	"time"
+{{- end}}
 
 	"{{.Name}}/cmd/{{.Binary}}/server"
 	"{{.Name}}/configs"
@@ -24,6 +28,9 @@ import (
 {{- end}}
 	"{{.Name}}/internal/adapters/handlers/{{.Handlers}}"
 	"{{.Name}}/internal/adapters/loggers/slog"
+{{- if .TracesDatabase}}
+	"{{.Name}}/internal/adapters/observability"
+{{- end}}
 	"{{.Name}}/internal/adapters/repositories/{{if .Database}}{{.Database}}{{else}}memory{{end}}"
 	"{{.Name}}/internal/core/shared"
 	"{{.Name}}/internal/core/user/services"
@@ -51,7 +58,7 @@ func run(logger shared.Logger) error {
 	defer stop()
 {{- if .Database}}
 
-	db, err := {{.Database}}.New(cfg.Database)
+	db, err := {{.Database}}.New(cfg.Database{{if .UsesOutbox}}, events.Encode{{end}})
 	if err != nil {
 		return err
 	}
@@ -68,11 +75,17 @@ func run(logger shared.Logger) error {
 	}
 	defer func() { _ = broker.Close() }()
 
-	service := services.NewUserService(db).WithPublisher(events.NewPublisher(broker))
+	service := services.NewUserService({{$repo}}){{if .PublishesDirectly}}.WithPublisher(events.NewPublisher(broker)){{end}}
 
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	var wg sync.WaitGroup
+{{- if .UsesOutbox}}
+	wg.Go(func() { events.Relay(ctx, db, broker, logger) })
+{{- end}}
+{{- if .Transactional}}
+	wg.Go(func() { pruneIdempotencyKeys(ctx, db, logger) })
+{{- end}}
 	wg.Go(func() {
 		if err := broker.Consume(ctx, handleEvent(logger)); err != nil {
 			cancel(fmt.Errorf("event consumer: %w", err))
@@ -80,10 +93,18 @@ func run(logger shared.Logger) error {
 	})
 {{- else}}
 
-	service := services.NewUserService(db)
+	service := services.NewUserService({{$repo}})
+{{- if .Transactional}}
+
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { pruneIdempotencyKeys(ctx, db, logger) })
+	defer wg.Wait()
+	defer cancel()
+{{- end}}
 {{- end}}
 
-	serveErr := server.Serve(ctx, cfg, {{.Handlers}}.{{if .IsGraphQL}}NewHandler{{else if .IsGRPC}}NewUserService{{else}}NewRouter{{end}}(service, logger{{if .IsGraphQL}}, cfg.HTTP.GraphQLIntrospection{{end}}), logger{{if .Database}}, health.Check{Name: "database", Probe: db.Ping}{{end}}{{if .Broker}}, health.Check{Name: "broker", Probe: broker.Ping}{{end}})
+	serveErr := server.Serve(ctx, cfg, {{.Handlers}}.{{if .IsGraphQL}}NewHandler{{else if .IsMCP}}NewServer{{else if .IsGRPC}}NewUserService{{else}}NewRouter{{end}}(service, logger{{if .IsGraphQL}}, cfg.HTTP.GraphQLIntrospection{{end}}), logger{{if .Database}}, health.Check{Name: "database", Probe: db.Ping}{{end}}{{if .Broker}}, health.Check{Name: "broker", Probe: broker.Ping}{{end}})
 {{- if .Broker}}
 
 	cancel(nil)
@@ -94,6 +115,21 @@ func run(logger shared.Logger) error {
 {{- end}}
 	return serveErr
 }
+{{- if .Transactional}}
+
+func pruneIdempotencyKeys(ctx context.Context, db *{{.Database}}.Repository, logger shared.Logger) {
+	for {
+		if err := db.PruneIdempotencyKeys(ctx); err != nil && ctx.Err() == nil {
+			logger.Error(ctx, "deleting idempotency keys older than 24 hours failed; will retry in an hour", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
+}
+{{- end}}
 {{- if .Broker}}
 
 func handleEvent(logger shared.Logger) func(context.Context, []byte) error {

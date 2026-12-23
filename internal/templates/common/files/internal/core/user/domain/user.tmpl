@@ -18,7 +18,13 @@ var (
 	ErrNameRequired = errors.New("name is required")
 	ErrNameTooLong  = errors.New("name is too long")
 	ErrNameInvalid = errors.New("name contains invalid characters")
+{{- if .PublishesDirectly}}
 	ErrEventPublishFailed = errors.New("event publish failed")
+{{- end}}
+{{- if .Transactional}}
+	ErrIdempotencyKeyInvalid = errors.New("idempotency key must be 1 to 255 visible ASCII characters")
+	ErrIdempotencyKeyReused  = errors.New("idempotency key was already used for a different request")
+{{- end}}
 	ErrInvalidCursor = errors.New("invalid pagination cursor")
 )
 
@@ -27,6 +33,22 @@ func IsValidationError(err error) bool {
 		errors.Is(err, ErrNameTooLong) ||
 		errors.Is(err, ErrNameInvalid)
 }
+{{- if .Transactional}}
+
+const maxIdempotencyKeyLength = 255
+
+func ValidateIdempotencyKey(key string) error {
+	if key == "" || len(key) > maxIdempotencyKeyLength {
+		return ErrIdempotencyKeyInvalid
+	}
+	for _, c := range []byte(key) {
+		if c <= ' ' || c > '~' {
+			return ErrIdempotencyKeyInvalid
+		}
+	}
+	return nil
+}
+{{- end}}
 
 func validateName(name string) error {
 	if name == "" {

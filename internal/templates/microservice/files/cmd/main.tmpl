@@ -52,7 +52,7 @@ func run(logger shared.Logger) error {
 		return err
 	}
 	defer func() { _ = repo.Close() }()
-	userService := services.NewUserService(repo)
+	userService := services.NewUserService({{if .Observability}}observability.TraceRepository(repo){{else}}repo{{end}})
 {{- end}}
 
 	broker, err := {{.Broker}}.New(cfg.Broker)

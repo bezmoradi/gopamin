@@ -1,3 +1,4 @@
+{{- $owner := ""}}{{$ownerArg := ""}}{{if .Auth}}{{$owner = "owner, "}}{{$ownerArg = "owner string, "}}{{end -}}
 package cassandra
 
 import (
@@ -100,7 +101,7 @@ func (r *Repository) Close() error {
 func (r *Repository) createTable() error {
 	err := r.session.Query(
 		fmt.Sprintf(
-			"CREATE TABLE IF NOT EXISTS %v (id UUID PRIMARY KEY, name TEXT)",
+			"CREATE TABLE IF NOT EXISTS %v ({{if .Auth}}owner_id TEXT, id UUID, name TEXT, PRIMARY KEY (owner_id, id){{else}}id UUID PRIMARY KEY, name TEXT{{end}})",
 			tableName,
 		),
 	).Exec()
@@ -112,16 +113,19 @@ func (r *Repository) createTable() error {
 	return nil
 }
 
-func (r *Repository) Insert(ctx context.Context, user domain.User) (string, error) {
+func (r *Repository) Insert(ctx context.Context, {{$ownerArg}}user domain.User) (string, error) {
 	name := user.Name()
 	id := gocql.TimeUUID()
 	err := r.session.Query(
 		fmt.Sprintf(
-			"INSERT INTO %v (id, name) VALUES (?, ?)",
+			"INSERT INTO %v (id, name{{if .Auth}}, owner_id{{end}}) VALUES (?, ?{{if .Auth}}, ?{{end}})",
 			tableName,
 		),
 		id,
 		name,
+{{- if .Auth}}
+		owner,
+{{- end}}
 	).ExecContext(ctx)
 
 	if err != nil {
@@ -150,7 +154,7 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return err
 }
 
-{{end}}func (r *Repository) Update(ctx context.Context, user domain.User) error {
+{{end}}func (r *Repository) Update(ctx context.Context, {{$ownerArg}}user domain.User) error {
 	id, newName := user.ID(), user.Name()
 	if _, err := gocql.ParseUUID(id); err != nil {
 		return domain.ErrUserNotFound
@@ -158,11 +162,14 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 
 	applied, err := r.session.Query(
 		fmt.Sprintf(
-			"UPDATE %v SET name = ? WHERE id = ? IF EXISTS",
+			"UPDATE %v SET name = ? WHERE id = ?{{if .Auth}} AND owner_id = ?{{end}} IF EXISTS",
 			tableName,
 		),
 		newName,
 		id,
+{{- if .Auth}}
+		owner,
+{{- end}}
 	).MapScanCASContext(ctx, map[string]any{})
 
 	if err != nil {
@@ -175,17 +182,20 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return nil
 }
 
-func (r *Repository) Delete(ctx context.Context, id string) error {
+func (r *Repository) Delete(ctx context.Context, {{$owner}}id string) error {
 	if _, err := gocql.ParseUUID(id); err != nil {
 		return domain.ErrUserNotFound
 	}
 
 	applied, err := r.session.Query(
 		fmt.Sprintf(
-			"DELETE FROM %v WHERE id = ? IF EXISTS",
+			"DELETE FROM %v WHERE id = ?{{if .Auth}} AND owner_id = ?{{end}} IF EXISTS",
 			tableName,
 		),
 		id,
+{{- if .Auth}}
+		owner,
+{{- end}}
 	).MapScanCASContext(ctx, map[string]any{})
 
 	if err != nil {
@@ -198,15 +208,18 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) {
+func (r *Repository) Fetch(ctx context.Context, {{$owner}}id string) (domain.User, error) {
 	if _, err := gocql.ParseUUID(id); err != nil {
 		return domain.User{}, domain.ErrUserNotFound
 	}
 
 	var storedID, name string
 	err := r.session.Query(
-		fmt.Sprintf("SELECT id, name FROM %v WHERE id = ?", tableName),
+		fmt.Sprintf("SELECT id, name FROM %v WHERE id = ?{{if .Auth}} AND owner_id = ?{{end}}", tableName),
 		id,
+{{- if .Auth}}
+		owner,
+{{- end}}
 	).Consistency(gocql.LocalQuorum).ScanContext(ctx, &storedID, &name)
 
 	if err != nil {
@@ -219,7 +232,7 @@ func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) 
 	return domain.UnmarshalUser(storedID, name), nil
 }
 
-func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (domain.Page, error) {
+func (r *Repository) FetchAll(ctx context.Context, {{$ownerArg}}limit int, cursor string) (domain.Page, error) {
 	if limit < 1 {
 		limit = 1
 	}
@@ -235,9 +248,12 @@ func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (do
 
 	iter := r.session.Query(
 		fmt.Sprintf(
-			"SELECT id, name FROM %s",
+			"SELECT id, name FROM %s{{if .Auth}} WHERE owner_id = ?{{end}}",
 			tableName,
 		),
+{{- if .Auth}}
+		owner,
+{{- end}}
 	).PageSize(limit).PageState(pageState).IterContext(ctx)
 
 	var users []domain.User

@@ -1,3 +1,4 @@
+{{- $caller := ""}}{{if .Auth}}{{$caller = "auth.Subject(r.Context()), "}}{{end -}}
 package rest
 
 import (
@@ -6,6 +7,9 @@ import (
 	"net/http"
 
 	"{{.Name}}/internal/adapters/api"
+{{- if .Auth}}
+	"{{.Name}}/internal/adapters/handlers/auth"
+{{- end}}
 )
 
 func (router router) CreateUserHandler(w http.ResponseWriter, r *http.Request) {
@@ -21,7 +25,7 @@ func (router router) CreateUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := router.service.Create(r.Context(), body.Name)
+	result, err := router.service.Create(r.Context(), {{$caller}}body.Name{{if .Transactional}}, r.Header.Get("Idempotency-Key"){{end}})
 	if err != nil {
 		router.fail(w, r, "create user", err)
 		return
@@ -35,7 +39,7 @@ func (router router) DeleteUserHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	id := pathID(r)
 
-	err := router.service.Delete(r.Context(), id)
+	err := router.service.Delete(r.Context(), {{$caller}}id)
 	if err != nil {
 		router.fail(w, r, "delete user", err)
 		return
@@ -49,7 +53,7 @@ func (router router) IndexHandler(w http.ResponseWriter, r *http.Request) {
 
 	limit, cursor := api.PageParams(r.URL.Query())
 
-	result, err := router.service.Index(r.Context(), limit, cursor)
+	result, err := router.service.Index(r.Context(), {{$caller}}limit, cursor)
 	if err != nil {
 		router.fail(w, r, "list users", err)
 		return
@@ -65,7 +69,7 @@ func (router router) IndexHandler(w http.ResponseWriter, r *http.Request) {
 func (router router) ShowUserHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	result, err := router.service.Show(r.Context(), pathID(r))
+	result, err := router.service.Show(r.Context(), {{$caller}}pathID(r))
 	if err != nil {
 		router.fail(w, r, "fetch user", err)
 		return
@@ -87,7 +91,7 @@ func (router router) UpdateUserHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := router.service.Update(r.Context(), pathID(r), body.Name)
+	user, err := router.service.Update(r.Context(), {{$caller}}pathID(r), body.Name)
 	if err != nil {
 		router.fail(w, r, "update user", err)
 		return

@@ -15,11 +15,11 @@
 
 # Gopamin
 
-Gopamin is a CLI that creates Go projects: a hello-world app, a server-rendered web app, a REST, GraphQL or gRPC API, or a worker driven by a message broker, on Go's standard `net/http`, with the broker and database you choose.
+Gopamin is a CLI that creates Go projects: a hello-world app, a server-rendered web app, a REST, GraphQL, gRPC or MCP API, or a worker driven by a message broker, on Go's standard `net/http`, with the broker and database you choose.
 
 Every project follows the [Standard Go Project Layout](https://github.com/golang-standards/project-layout), a set of layout patterns common in the Go community (not an official standard from the Go team), and [The Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html), also known as Ports and Adapters or Hexagonal Architecture: the business logic in `internal/core` imports no framework, driver or other third-party package, and the adapters around it do the input and output.
 
-- The type (`-t`) picks the project's main interface, an API style (`-p`) picks REST, GraphQL or gRPC for an API, and a broker (`-b`) and a database (`-d`) attach to it. A CI pipeline (`-c`), OpenTelemetry (`-o`), JWT authentication (`-a`) and Swagger docs (`-s`) can be added on top. [Flags](docs/reference/flags.md) lists every option and which types take it.
+- The type (`-t`) picks the project's main interface, an API style (`-p`) picks REST, GraphQL, gRPC or MCP for an API, and a broker (`-b`) and a database (`-d`) attach to it. A CI pipeline (`-c`), OpenTelemetry (`-o`), JWT authentication (`-a`) and Swagger docs (`-s`) can be added on top. [Flags](docs/reference/flags.md) lists every option and which types take it.
 - Databases: PostgreSQL, MySQL, SQLite, MongoDB, Cassandra or DynamoDB. Brokers: Kafka, RabbitMQ or Redis Streams.
 - An API or web app with a broker is one binary that runs the HTTP server and a broker consumer side by side, and publishes an event on every write. Every broker delivers each event at least once to every service; a consumer retries temporary failures and moves a message that can never succeed to a dead-letter topic, queue or stream.
 - Every project but hello-world checks its `.env` at startup and reports every missing or malformed setting at once.
@@ -60,9 +60,11 @@ More combinations:
 | `gopamin new -n app -t api -b kafka -d postgres` | A REST API that stores each write in PostgreSQL and publishes and consumes events through Kafka |
 | `gopamin new -n app -t api -p graphql -d mysql` | A GraphQL API with MySQL |
 | `gopamin new -n app -t api -p grpc -d postgres` | A gRPC API with PostgreSQL, served by ConnectRPC (gRPC, gRPC-Web and Connect JSON on one port) |
+| `gopamin new -n app -t api -p mcp -d sqlite` | An MCP server for coding agents with SQLite, over HTTP or stdio |
 | `gopamin new -n app -t web-app -d mongodb` | A server-rendered web app with MongoDB |
 | `gopamin new -n app -t worker -b rabbitmq -d postgres` | A worker that consumes `user.created` events from RabbitMQ and stores each one once |
 | `gopamin new -n app -t api -d postgres -a jwt -s swagger` | A REST API with PostgreSQL, JWT authentication, and Swagger UI at `/swagger` |
+| `gopamin new -n app -t api -d postgres -a jwt --audit` | A REST API whose every change also writes an audit row naming who made it |
 | `gopamin new -n app -t api -d mysql -o otel -c github` | A REST API with MySQL, OpenTelemetry traces and metrics, and a GitHub Actions pipeline |
 | `gopamin new -n app -t api -b kafka -d postgres -o otel -a jwt -s swagger -c gitlab` | Every option at once |
 

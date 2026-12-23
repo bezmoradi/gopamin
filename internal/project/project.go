@@ -40,6 +40,8 @@ type Project struct {
 	Observability string
 	Auth          string
 	OpenAPI       string
+	Audit         bool
+	Generator     string
 	Year          int
 	Author        string
 	Secrets       Secrets
@@ -47,7 +49,8 @@ type Project struct {
 
 type Secrets struct {
 	JWTSecret            string
-	AuthPasswordHash     string
+	AdminPasswordHash    string
+	DemoPasswordHash     string
 	DatabasePassword     string
 	DatabaseRootPassword string
 	BrokerPassword       string
@@ -63,6 +66,22 @@ var containerizedDatabases = map[string]bool{
 
 func (p Project) PublishesEvents() bool {
 	return p.HasHTTP() && p.Broker != ""
+}
+
+func (p Project) Transactional() bool {
+	return p.HasHTTP() && p.IsRelational()
+}
+
+func (p Project) UsesOutbox() bool {
+	return p.PublishesEvents() && p.Transactional()
+}
+
+func (p Project) PublishesDirectly() bool {
+	return p.PublishesEvents() && !p.Transactional()
+}
+
+func (p Project) TracesDatabase() bool {
+	return p.HasObservability() && p.Database != ""
 }
 
 func (p Project) HasHTTP() bool {
@@ -139,6 +158,28 @@ func (p Project) IsGraphQL() bool {
 
 func (p Project) IsGRPC() bool {
 	return p.ProjectType == "api" && p.APIStyle == "grpc"
+}
+
+func (p Project) IsMCP() bool {
+	return p.ProjectType == "api" && p.APIStyle == "mcp"
+}
+
+func (p Project) Flags() [][2]string {
+	flags := [][2]string{
+		{"name", p.Name},
+		{"type", p.ProjectType},
+		{"api-style", p.APIStyle},
+		{"broker", p.Broker},
+		{"database", p.Database},
+		{"ci", p.CI},
+		{"observability", p.Observability},
+		{"auth", p.Auth},
+		{"openapi", p.OpenAPI},
+	}
+	if p.Audit {
+		flags = append(flags, [2]string{"audit", "true"})
+	}
+	return slices.DeleteFunc(flags, func(flag [2]string) bool { return flag[1] == "" })
 }
 
 func (p Project) Handlers() string {

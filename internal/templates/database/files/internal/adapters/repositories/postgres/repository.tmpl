@@ -1,3 +1,5 @@
+{{- $owner := ""}}{{$ownerArg := ""}}{{if .Auth}}{{$owner = "owner, "}}{{$ownerArg = "owner string, "}}{{end -}}
+{{- $writer := "r *Repository"}}{{$db := "r.db"}}{{if .Transactional}}{{$writer = "t *transaction"}}{{$db = "t.tx"}}{{end -}}
 package postgres
 
 import (
@@ -10,6 +12,9 @@ import (
 
 	"{{.Name}}/configs"
 	"{{.Name}}/internal/core/user/domain"
+{{- if .Transactional}}
+	"{{.Name}}/internal/core/user/ports"
+{{- end}}
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,9 +35,16 @@ const connectTimeout = 5 * time.Second
 
 type Repository struct {
 	db *pgxpool.Pool
+{{- if .UsesOutbox}}
+	encode Encoder
+{{- end}}
 }
+{{- if .UsesOutbox}}
 
-func New(cfg configs.Database) (*Repository, error) {
+type Encoder func(ctx context.Context, event domain.Event) ([]byte, error)
+{{- end}}
+
+func New(cfg configs.Database{{if .UsesOutbox}}, encode Encoder{{end}}) (*Repository, error) {
 	poolConfig, err := pgxpool.ParseConfig(cfg.URL)
 	if err != nil {
 		return nil, errors.New("invalid POSTGRES_URL")
@@ -50,7 +62,7 @@ func New(cfg configs.Database) (*Repository, error) {
 		return nil, fmt.Errorf("cannot reach Postgres: %w", err)
 	}
 
-	return &Repository{db: db}, nil
+	return &Repository{db: db{{if .UsesOutbox}}, encode: encode{{end}}}, nil
 }
 
 func (r *Repository) Ping(ctx context.Context) error {
@@ -62,16 +74,170 @@ func (r *Repository) Close() error {
 	return nil
 }
 
-func (r *Repository) Insert(ctx context.Context, user domain.User) (string, error) {
-	name := user.Name()
+{{- if .Transactional}}
+type transaction struct {
+	tx pgx.Tx
+{{- if .UsesOutbox}}
+	encode Encoder
+{{- end}}
+}
+
+func (r *Repository) Transact(ctx context.Context, work func(ports.UserTransaction) error) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		return work(&transaction{tx: tx{{if .UsesOutbox}}, encode: r.encode{{end}}})
+	})
+}
+
+func (t *transaction) ClaimIdempotencyKey(ctx context.Context, {{$owner}}key, requestHash string) (string, bool, error) {
+	commandTag, err := t.tx.Exec(
+		ctx,
+		"INSERT INTO idempotency_keys (idempotency_key, request_hash{{if .Auth}}, owner_id{{end}}) VALUES ($1, $2{{if .Auth}}, $3{{end}}) ON CONFLICT DO NOTHING",
+		key,
+		requestHash,
+{{- if .Auth}}
+		owner,
+{{- end}}
+	)
+	if err != nil {
+		return "", false, err
+	}
+	if commandTag.RowsAffected() == 1 {
+		return "", true, nil
+	}
+
+	var previousHash, userID string
+	err = t.tx.QueryRow(
+		ctx,
+		"SELECT request_hash, user_id FROM idempotency_keys WHERE idempotency_key = $1{{if .Auth}} AND owner_id = $2{{end}}",
+		key,
+{{- if .Auth}}
+		owner,
+{{- end}}
+	).Scan(&previousHash, &userID)
+	if err != nil {
+		return "", false, err
+	}
+	if previousHash != requestHash {
+		return "", false, domain.ErrIdempotencyKeyReused
+	}
+	return userID, false, nil
+}
+
+func (t *transaction) CompleteIdempotencyKey(ctx context.Context, {{$owner}}key, userID string) error {
+	_, err := t.tx.Exec(
+		ctx,
+		"UPDATE idempotency_keys SET user_id = $1 WHERE idempotency_key = $2{{if .Auth}} AND owner_id = $3{{end}}",
+		userID,
+		key,
+{{- if .Auth}}
+		owner,
+{{- end}}
+	)
+	return err
+}
+
+func (r *Repository) PruneIdempotencyKeys(ctx context.Context) error {
+	_, err := r.db.Exec(ctx, "DELETE FROM idempotency_keys WHERE created_at < now() - interval '24 hours'")
+	return err
+}
+{{- if .UsesOutbox}}
+
+func (t *transaction) Publish(ctx context.Context, event domain.Event) error {
+	payload, err := t.encode(ctx, event)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.Exec(ctx, "INSERT INTO outbox (payload) VALUES ($1)", string(payload))
+	return err
+}
+
+const (
+	relayBatchSize = 50
+	relayBatchTime = 5 * time.Second
+)
+
+type outboxRow struct {
+	id      int64
+	payload []byte
+}
+
+func (r *Repository) RelayPending(ctx context.Context, publish func(context.Context, []byte) error) (bool, error) {
+	sent := false
+	var publishErr error
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		pending, err := tx.Query(ctx, "SELECT id, payload FROM outbox ORDER BY id LIMIT $1 FOR UPDATE", relayBatchSize)
+		if err != nil {
+			return err
+		}
+		batch, err := pgx.CollectRows(pending, func(row pgx.CollectableRow) (outboxRow, error) {
+			var event outboxRow
+			err := row.Scan(&event.id, &event.payload)
+			return event, err
+		})
+		if err != nil {
+			return err
+		}
+
+		started := time.Now()
+		for _, event := range batch {
+			if publishErr = publish(ctx, event.payload); publishErr != nil {
+				return nil
+			}
+			if _, err := tx.Exec(ctx, "DELETE FROM outbox WHERE id = $1", event.id); err != nil {
+				return err
+			}
+			sent = true
+			if time.Since(started) > relayBatchTime {
+				return nil
+			}
+		}
+		return nil
+	})
+	return sent, errors.Join(publishErr, err)
+}
+{{- end}}
+{{- if .Audit}}
+
+func (t *transaction) Audit(ctx context.Context, actor string, event domain.Event) error {
+	_, err := t.tx.Exec(
+		ctx,
+		"INSERT INTO audit_log (actor, action, resource_id) VALUES ($1, $2, $3)",
+		actor,
+		string(event.Kind),
+		event.UserID,
+	)
+	return err
+}
+{{- end}}
+
+func (t *transaction) Fetch(ctx context.Context, {{$owner}}id string) (domain.User, error) {
+	numericID, ok := parseID(id)
+	if !ok {
+		return domain.User{}, domain.ErrUserNotFound
+	}
+	return scanUser(t.tx.QueryRow(
+		ctx,
+		fmt.Sprintf("SELECT id, name FROM %v WHERE id = $1{{if .Auth}} AND owner_id = $2{{end}} FOR UPDATE", tableName),
+		numericID,
+{{- if .Auth}}
+		owner,
+{{- end}}
+	))
+}
+{{- end}}
+
+func ({{$writer}}) Insert(ctx context.Context, {{$ownerArg}}user domain.User) (string, error) {
 	var insertedID int64
-	err := r.db.QueryRow(
+	err := {{$db}}.QueryRow(
 		ctx,
 		fmt.Sprintf(
-			"INSERT INTO %v (name) VALUES ($1) RETURNING id",
+			"INSERT INTO %v (name{{if .Auth}}, owner_id{{end}}) VALUES ($1{{if .Auth}}, $2{{end}}) RETURNING id",
 			tableName,
 		),
-		name,
+		user.Name(),
+{{- if .Auth}}
+		owner,
+{{- end}}
 	).Scan(&insertedID)
 	if err != nil {
 		return "", err
@@ -95,21 +261,24 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return err
 }
 
-{{end}}func (r *Repository) Update(ctx context.Context, user domain.User) error {
+{{end}}func ({{$writer}}) Update(ctx context.Context, {{$ownerArg}}user domain.User) error {
 	id, newName := user.ID(), user.Name()
 	numericID, ok := parseID(id)
 	if !ok {
 		return domain.ErrUserNotFound
 	}
 
-	commandTag, err := r.db.Exec(
+	commandTag, err := {{$db}}.Exec(
 		ctx,
 		fmt.Sprintf(
-			"UPDATE %v SET name = $1 WHERE id = $2",
+			"UPDATE %v SET name = $1 WHERE id = $2{{if .Auth}} AND owner_id = $3{{end}}",
 			tableName,
 		),
 		newName,
 		numericID,
+{{- if .Auth}}
+		owner,
+{{- end}}
 	)
 	if err != nil {
 		return err
@@ -121,19 +290,22 @@ func (r *Repository) InsertOnce(ctx context.Context, key string, user domain.Use
 	return nil
 }
 
-func (r *Repository) Delete(ctx context.Context, id string) error {
+func ({{$writer}}) Delete(ctx context.Context, {{$owner}}id string) error {
 	numericID, ok := parseID(id)
 	if !ok {
 		return domain.ErrUserNotFound
 	}
 
-	commandTag, err := r.db.Exec(
+	commandTag, err := {{$db}}.Exec(
 		ctx,
 		fmt.Sprintf(
-			"DELETE FROM %v WHERE id = $1",
+			"DELETE FROM %v WHERE id = $1{{if .Auth}} AND owner_id = $2{{end}}",
 			tableName,
 		),
 		numericID,
+{{- if .Auth}}
+		owner,
+{{- end}}
 	)
 	if err != nil {
 		return err
@@ -145,34 +317,35 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-func (r *Repository) Fetch(ctx context.Context, id string) (domain.User, error) {
+func (r *Repository) Fetch(ctx context.Context, {{$owner}}id string) (domain.User, error) {
 	numericID, ok := parseID(id)
 	if !ok {
 		return domain.User{}, domain.ErrUserNotFound
 	}
 
-	var storedID, name string
-
-	err := r.db.QueryRow(
+	return scanUser(r.db.QueryRow(
 		ctx,
-		fmt.Sprintf(
-			"SELECT id, name FROM %v WHERE id = $1",
-			tableName,
-		),
+		fmt.Sprintf("SELECT id, name FROM %v WHERE id = $1{{if .Auth}} AND owner_id = $2{{end}}", tableName),
 		numericID,
-	).Scan(&storedID, &name)
+{{- if .Auth}}
+		owner,
+{{- end}}
+	))
+}
 
-	if err != nil {
+func scanUser(row pgx.Row) (domain.User, error) {
+	var storedID, name string
+	if err := row.Scan(&storedID, &name); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.User{}, domain.ErrUserNotFound
 		}
-		return domain.User{}, err
+		return domain.User{}, fmt.Errorf("error fetching data: %w", err)
 	}
 
 	return domain.UnmarshalUser(storedID, name), nil
 }
 
-func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (domain.Page, error) {
+func (r *Repository) FetchAll(ctx context.Context, {{$ownerArg}}limit int, cursor string) (domain.Page, error) {
 	if limit < 1 {
 		limit = 1
 	}
@@ -193,11 +366,14 @@ func (r *Repository) FetchAll(ctx context.Context, limit int, cursor string) (do
 	rows, err := r.db.Query(
 		ctx,
 		fmt.Sprintf(
-			"SELECT id, name FROM %v WHERE id > $1 ORDER BY id ASC LIMIT $2",
+			"SELECT id, name FROM %v WHERE id > $1{{if .Auth}} AND owner_id = $3{{end}} ORDER BY id ASC LIMIT $2",
 			tableName,
 		),
 		afterID,
 		limit+1,
+{{- if .Auth}}
+		owner,
+{{- end}}
 	)
 	if err != nil {
 		return domain.Page{}, err

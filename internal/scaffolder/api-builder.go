@@ -16,6 +16,11 @@ var apiRecipes = map[string]apiRecipe{
 		files:    []string{"graphql-schema", "graphql-sdl"},
 		packages: []string{"github.com/graph-gophers/graphql-go"},
 	},
+	"mcp": {
+		readme:   "mcp-readme",
+		files:    []string{"mcp-handler"},
+		packages: []string{"github.com/modelcontextprotocol/go-sdk"},
+	},
 	"grpc": {
 		readme: "grpc-readme",
 		files:  []string{"grpc-handler", "grpc-proto", "grpc-pb", "grpc-connect", "buf-yaml", "buf-gen-yaml"},
