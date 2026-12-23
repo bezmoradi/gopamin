@@ -61,7 +61,7 @@ Pass `idempotency_key` (any unique value, such as a UUID) to `create_user`: the 
 
 Each create, rename and delete publishes an event to the **{{.Broker}}** {{if eq .Broker "kafka"}}topic{{else if eq .Broker "rabbitmq"}}exchange{{else}}stream{{end}} `{{.Slug}}-users`, and a consumer loop runs alongside the server logging each event's type and id. See the "Events" section of `AGENTS.md` for the event format and delivery guarantees.
 
-**{{.Broker}} runs in a container**: start it with `make docker-up` before `make run`, or the app cannot reach the broker. `make docker-down` stops it (`make docker-down-rm-vol` also drops the volume).
+**{{.Broker}} runs in a container**: `make dev` starts it (or `make docker-up` before `make run`); without it the app cannot reach the broker. `make docker-down` stops it (`make docker-down-rm-vol` also drops the volume).
 {{end}}{{if .Observability}}
 ### Observability
 

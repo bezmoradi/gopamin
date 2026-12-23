@@ -146,7 +146,7 @@ scenarios:
               - "MYSQL_PASSWORD"
               - "MYSQL_ROOT_PASSWORD"
           matches:
-            $.stdout_json.MYSQL_URL: "mysql://app:[0-9a-f]{32}@localhost:3306/mysql-testing"
+            $.stdout_json.MYSQL_URL: "mysql://app:[0-9a-f]{32}@localhost:\\$\\{MYSQL_PORT\\}/mysql-testing"
             $.stdout_json.MYSQL_PASSWORD: "[0-9a-f]{32}"
             $.stdout_json.MYSQL_ROOT_PASSWORD: "[0-9a-f]{32}"
       - id: makefile
@@ -160,6 +160,7 @@ scenarios:
               - "lint"
               - "arch-check"
               - "check"
+              - "dev"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -336,7 +337,7 @@ scenarios:
               - "POSTGRES_USERNAME"
               - "POSTGRES_PASSWORD"
           matches:
-            $.stdout_json.POSTGRES_URL: "postgres://app:[0-9a-f]{32}@localhost:5432/test\\?sslmode=disable"
+            $.stdout_json.POSTGRES_URL: "postgres://app:[0-9a-f]{32}@localhost:\\$\\{POSTGRES_PORT\\}/test\\?sslmode=disable"
             $.stdout_json.POSTGRES_PASSWORD: "[0-9a-f]{32}"
       - id: makefile
         do: cli.run
@@ -349,6 +350,7 @@ scenarios:
               - "lint"
               - "arch-check"
               - "check"
+              - "dev"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -671,7 +673,7 @@ scenarios:
               - "MONGODB_URI"
           matches:
             $.stdout_json.MONGODB_PASSWORD: "[0-9a-f]{32}"
-            $.stdout_json.MONGODB_URI: "mongodb://app:[0-9a-f]{32}@localhost:27017/\\?authSource=admin"
+            $.stdout_json.MONGODB_URI: "mongodb://app:[0-9a-f]{32}@localhost:\\$\\{MONGODB_PORT\\}/\\?authSource=admin"
       - id: makefile
         do: cli.run
         with: { command: generate-make, args: ["db-mongodb-${run.id}"] }
@@ -683,6 +685,7 @@ scenarios:
               - "lint"
               - "arch-check"
               - "check"
+              - "dev"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -835,10 +838,11 @@ scenarios:
             $.stdout_json.PROJECT_NAME: "db-cassandra-${run.id}"
             $.stdout_json.PORT: "8080"
             $.stdout_json.CASSANDRA_PORT: "9042"
-            $.stdout_json.CASSANDRA_URL: "cassandra://127.0.0.1:9042"
             $.stdout_json.CASSANDRA_TLS: "false"
           keys:
-            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS", "CASSANDRA_URL", "CASSANDRA_PORT", "CASSANDRA_TLS"]
+            $.stdout_json: ["PROJECT_NAME", "PORT", "CORS_ALLOWED_ORIGINS", "CASSANDRA_PORT", "CASSANDRA_URL", "CASSANDRA_TLS"]
+          matches:
+            $.stdout_json.CASSANDRA_URL: "cassandra://127\\.0\\.0\\.1:\\$\\{CASSANDRA_PORT\\}"
       - id: makefile
         do: cli.run
         with: { command: generate-make, args: ["db-cassandra-${run.id}"] }
@@ -850,6 +854,7 @@ scenarios:
               - "lint"
               - "arch-check"
               - "check"
+              - "dev"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -982,23 +987,26 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_json:
-              services:
-                dynamodb:
-                  image: "amazon/dynamodb-local:3.3.2"
-                  command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
-                  working_dir: "/home/dynamodblocal"
-                  user: "root"
-                  ports: ["127.0.0.1:8000:8000"]
-                  volumes: ["dynamodb_volume:/home/dynamodblocal/data"]
-                  healthcheck:
-                    test:
-                      - "CMD-SHELL"
-                      - "curl -s -X POST http://localhost:8000 -H 'Content-Type: application/x-amz-json-1.0' -H 'X-Amz-Target: DynamoDB_20120810.ListTables' -H 'Authorization: AWS4-HMAC-SHA256 Credential=local/20200101/us-east-1/dynamodb/aws4_request, SignedHeaders=host, Signature=0' -d '{}' | grep -q TableNames"
-                    interval: "5s"
-                    timeout: "5s"
-                    retries: 12
-              volumes: { "dynamodb_volume": null }
+            $.stdout_json.services.dynamodb.image: "amazon/dynamodb-local:3.3.2"
+            $.stdout_json.services.dynamodb.command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
+            $.stdout_json.services.dynamodb.working_dir: "/home/dynamodblocal"
+            $.stdout_json.services.dynamodb.user: "root"
+            $.stdout_json.services.dynamodb.volumes: ["dynamodb_volume:/home/dynamodblocal/data"]
+            $.stdout_json.services.dynamodb.healthcheck:
+              test:
+                - "CMD-SHELL"
+                - "curl -s -X POST http://localhost:8000 -H 'Content-Type: application/x-amz-json-1.0' -H 'X-Amz-Target: DynamoDB_20120810.ListTables' -H 'Authorization: AWS4-HMAC-SHA256 Credential=local/20200101/us-east-1/dynamodb/aws4_request, SignedHeaders=host, Signature=0' -d '{}' | grep -q TableNames"
+              interval: "5s"
+              timeout: "5s"
+              retries: 12
+            $.stdout_json.volumes: { "dynamodb_volume": null }
+          keys:
+            $.stdout_json: ["services", "volumes"]
+            $.stdout_json.services: ["dynamodb"]
+            $.stdout_json.services.dynamodb: ["image", "command", "working_dir", "user", "ports", "volumes", "healthcheck"]
+          length: { $.stdout_json.services.dynamodb.ports: 1 }
+          matches:
+            "$.stdout_json.services.dynamodb.ports[0]": "127\\.0\\.0\\.1:\\$\\{DYNAMODB_PORT\\}:8000"
       - id: env
         do: cli.run
         with: { command: generate-env, args: ["db-dynamodb-${run.id}"] }
@@ -1007,7 +1015,7 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.PROJECT_NAME: "db-dynamodb-${run.id}"
             $.stdout_json.PORT: "8080"
-            $.stdout_json.DYNAMODB_URL: "http://localhost:8000"
+            $.stdout_json.DYNAMODB_PORT: "8000"
             $.stdout_json.DYNAMODB_REGION: "us-east-1"
             $.stdout_json.DYNAMODB_ACCESS_KEY_ID: "dummyAccessKeyID"
             $.stdout_json.DYNAMODB_SECRET_ACCESS_KEY: "dummySecretAccessKey"
@@ -1016,10 +1024,13 @@ scenarios:
               - "PROJECT_NAME"
               - "PORT"
               - "CORS_ALLOWED_ORIGINS"
+              - "DYNAMODB_PORT"
               - "DYNAMODB_URL"
               - "DYNAMODB_REGION"
               - "DYNAMODB_ACCESS_KEY_ID"
               - "DYNAMODB_SECRET_ACCESS_KEY"
+          matches:
+            $.stdout_json.DYNAMODB_URL: "http://localhost:\\$\\{DYNAMODB_PORT\\}"
       - id: makefile
         do: cli.run
         with: { command: generate-make, args: ["db-dynamodb-${run.id}"] }
@@ -1031,6 +1042,7 @@ scenarios:
               - "lint"
               - "arch-check"
               - "check"
+              - "dev"
               - "docker-up"
               - "docker-down"
               - "docker-down-rm-vol"
@@ -1180,13 +1192,14 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.PROJECT_NAME: "wk-kafka-${run.id}"
-            $.stdout_json.KAFKA_BROKER: "localhost:9092"
             $.stdout_json.KAFKA_PORT: "9092"
             $.stdout_json.KAFKA_TOPIC: "wk-kafka-${run.id}-users"
             $.stdout_json.KAFKA_GROUP_ID: "wk-kafka-${run.id}"
             $.stdout_json.KAFKA_TLS: "false"
           keys:
             $.stdout_json: ["PROJECT_NAME", "KAFKA_BROKER", "KAFKA_PORT", "KAFKA_TOPIC", "KAFKA_GROUP_ID", "KAFKA_TLS"]
+          matches:
+            $.stdout_json.KAFKA_BROKER: "localhost:\\$\\{KAFKA_PORT\\}"
       - id: gofmt
         do: cli.run
         with: { command: generate-gofmt, args: ["wk-kafka-${run.id}"] }
@@ -1504,7 +1517,7 @@ scenarios:
               - "REDIS_PASSWORD"
           matches:
             $.stdout_json.MONGODB_PASSWORD: "[0-9a-f]{32}"
-            $.stdout_json.MONGODB_URI: "mongodb://app:[0-9a-f]{32}@localhost:27017/\\?authSource=admin"
+            $.stdout_json.MONGODB_URI: "mongodb://app:[0-9a-f]{32}@localhost:\\$\\{MONGODB_PORT\\}/\\?authSource=admin"
             $.stdout_json.REDIS_PASSWORD: "[0-9a-f]{32}"
       - id: gofmt
         do: cli.run
@@ -1633,5 +1646,106 @@ scenarios:
       - id: remove
         do: cli.run
         with: { command: remove, args: ["api-direct-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+  - id: gen-039
+    name: an api project with -d postgres has a make dev that starts the services, migrates and runs in that order, checks every table it uses for readiness, takes its database port from POSTGRES_PORT alone, and without its database says how to start one
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "start-pg-${run.id}", "-t", "api", "-d", "postgres"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "start-pg-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: makefile
+        do: cli.run
+        with: { command: read, args: ["start-pg-${run.id}", "Makefile"] }
+        expect:
+          equal:
+            $.exit_code: 0
+          contains:
+            $.stdout_text:
+              - "\ndev:\n\t@$(MAKE) --no-print-directory docker-up\n\t@$(MAKE) --no-print-directory migrate-up\n\t@$(MAKE) --no-print-directory run\n"
+              - "\ndocker-up:\n\t@test -f .env || { echo 'There is no .env file: copy .env.example to .env and replace every change-me value.'; exit 1; }\n\t@docker compose up -d --wait\n"
+      - id: repository
+        do: cli.run
+        with: { command: read, args: ["start-pg-${run.id}", "internal/adapters/repositories/postgres/repository.go"] }
+        expect:
+          equal:
+            $.exit_code: 0
+          contains:
+            $.stdout_text:
+              - "SELECT 1 FROM users, idempotency_keys LIMIT 0"
+              - "(`make migrate-up` creates them)"
+      - id: no-database
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-start, args: ["start-pg-${run.id}", "generated", "POSTGRES_PORT=15999"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.timed_out: false
+          contains:
+            $.stdout_text:
+              - 'cannot reach Postgres (`make docker-up` starts the local one)'
+              - '127.0.0.1:15999'
+          excludes:
+            $.stdout_text:
+              - ':5432'
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["start-pg-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+  - id: gen-043
+    name: a worker project with -b kafka has a make dev without a migration step, takes its broker port from KAFKA_PORT alone, and without its broker says how to start one
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "start-kafka-${run.id}", "-t", "worker", "-b", "kafka"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.timed_out: false
+          contains:
+            $.stdout_text: "start-kafka-${run.id} project has been successfully created."
+          excludes:
+            $.stdout_text: ["warning", "Error"]
+      - id: makefile
+        do: cli.run
+        with: { command: read, args: ["start-kafka-${run.id}", "Makefile"] }
+        expect:
+          equal:
+            $.exit_code: 0
+          contains:
+            $.stdout_text:
+              - "\ndev:\n\t@$(MAKE) --no-print-directory docker-up\n\t@$(MAKE) --no-print-directory run\n"
+      - id: no-broker
+        do: cli.run
+        timeout: 180s
+        with: { command: generate-start, args: ["start-kafka-${run.id}", "generated", "KAFKA_PORT=15998"] }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.timed_out: false
+          contains:
+            $.stdout_text:
+              - 'cannot reach Kafka (`make docker-up` starts the local one)'
+              - ':15998'
+          excludes:
+            $.stdout_text:
+              - ':9092'
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["start-kafka-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }

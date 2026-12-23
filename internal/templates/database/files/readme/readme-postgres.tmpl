@@ -1,6 +1,6 @@
 ## Postgres Setup
 
-Since this project incorporates database integration, you must adhere to the following instructions before running the app.  
+`make dev` starts the database for you; this section covers running it by itself.  
 A `docker-compose.yml` file is included in this project which will be used for creating a Postgres container. Some commands are also added to the `Makefile` file for running a container (The following guide is applicable if GNU/Make tool is installed on your machine).
 
 ### Run A Postgres Container
@@ -26,10 +26,12 @@ $ make docker-down-rm-vol
 
 ### Apply Database Migrations
 
-The database schema is managed by versioned migration files under `migrations/` (via [golang-migrate](https://github.com/golang-migrate/migrate)) rather than being created when the app boots. After the container is up and healthy, create the schema **before** running the app:
+The database schema is managed by versioned migration files under `migrations/` (via [golang-migrate](https://github.com/golang-migrate/migrate)) rather than being created when the app boots. `make dev` applies them; to do only that, once the container is up, run:
 
 ```text
 $ make migrate-up
 ```
+
+The app refuses to start while a table it uses is missing.
 
 Roll back the most recent migration with `make migrate-down`, and scaffold a new pair with `make migrate-create name=<change>` (e.g. `make migrate-create name=add_email`).

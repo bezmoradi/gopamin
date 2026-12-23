@@ -61,5 +61,5 @@ Each release's notes show how to check an archive the same way.
 
 The projects themselves use two more tools:
 
-- **Docker**, for a project with a containerized database, a broker or OpenTelemetry: `make docker-up` starts them from the project's `docker-compose.yml`, and every type but hello-world ships a `Dockerfile`.
-- **GNU Make**, for the targets in each project's `Makefile`, such as `make run`, `make check` and `make arch-check`. Without it, run the commands the `Makefile` lists yourself.
+- **Docker**, for a project with a containerized database, a broker or OpenTelemetry: `make dev` starts them from the project's `docker-compose.yml`, and every type but hello-world ships a `Dockerfile`.
+- **GNU Make**, for the targets in each project's `Makefile`, such as `make dev`, `make run`, `make check` and `make arch-check`. Without it, run the commands the `Makefile` lists yourself.

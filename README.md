@@ -44,9 +44,7 @@ Create a REST API with PostgreSQL, then run it:
 ```sh
 gopamin new -n my-api -t api -d postgres
 cd my-api
-make docker-up    # start PostgreSQL in Docker and wait until it accepts connections
-make migrate-up   # create the tables
-make run
+make dev          # start PostgreSQL in Docker, create the tables and run the app
 ```
 
 `-n` also takes a module path: `-n github.com/you/my-api` creates `my-api/`. To generate into a folder you already have, such as an empty clone of your repository, add `--dir .` there.

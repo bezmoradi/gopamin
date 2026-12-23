@@ -57,16 +57,25 @@ func New(cfg configs.Database{{if .UsesOutbox}}, encode Encoder{{end}}) (*Reposi
 
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
-	if err := db.Ping(ctx); err != nil {
+	r := &Repository{db: db{{if .UsesOutbox}}, encode: encode{{end}}}
+	if err := r.Ping(ctx); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("cannot reach Postgres: %w", err)
+		return nil, err
 	}
 
-	return &Repository{db: db{{if .UsesOutbox}}, encode: encode{{end}}}, nil
+	return r, nil
 }
 
+const tablesQuery = "SELECT 1 FROM users{{if .Transactional}}, idempotency_keys{{end}}{{if .UsesOutbox}}, outbox{{end}}{{if .Audit}}, audit_log{{end}} LIMIT 0"
+
 func (r *Repository) Ping(ctx context.Context) error {
-	return r.db.Ping(ctx)
+	if err := r.db.Ping(ctx); err != nil {
+		return fmt.Errorf("cannot reach Postgres (`make docker-up` starts the local one): %w", err)
+	}
+	if _, err := r.db.Exec(ctx, tablesQuery); err != nil {
+		return fmt.Errorf("the database has no up-to-date tables (`make migrate-up` creates them): %w", err)
+	}
+	return nil
 }
 
 func (r *Repository) Close() error {

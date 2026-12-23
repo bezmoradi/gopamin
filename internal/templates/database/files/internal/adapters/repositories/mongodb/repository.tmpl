@@ -44,7 +44,7 @@ func New(cfg configs.Database) (*Repository, error) {
 	defer cancel()
 	if err := client.Ping(ctx, nil); err != nil {
 		_ = client.Disconnect(context.Background())
-		return nil, fmt.Errorf("cannot reach MongoDB: %w", err)
+		return nil, fmt.Errorf("cannot reach MongoDB (`make docker-up` starts the local one): %w", err)
 	}
 
 	r := &Repository{

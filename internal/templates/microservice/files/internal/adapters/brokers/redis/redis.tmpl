@@ -55,7 +55,7 @@ func New(cfg configs.Broker) (*Broker, error) {
 	err := client.XGroupCreateMkStream(ctx, cfg.Stream, cfg.Group, "0").Err()
 	if err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
 		_ = client.Close()
-		return nil, fmt.Errorf("cannot reach Redis: %w", err)
+		return nil, fmt.Errorf("cannot reach Redis (`make docker-up` starts the local one): %w", err)
 	}
 
 	host, _ := os.Hostname()

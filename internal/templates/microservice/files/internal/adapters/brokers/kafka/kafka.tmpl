@@ -46,7 +46,7 @@ func New(cfg configs.Broker) (*Broker, error) {
 	}
 
 	if err := ensureTopics(dialer, broker, topic, deadTopic); err != nil {
-		return nil, fmt.Errorf("cannot reach Kafka: %w", err)
+		return nil, fmt.Errorf("cannot reach Kafka (`make docker-up` starts the local one): %w", err)
 	}
 
 	writer := func(topic string) *kafka.Writer {

@@ -1,7 +1,18 @@
+# dev: everything a first run needs, in order: start the services and wait until they
+# are healthy, {{if and .IsRelational (ne .Database "sqlite")}}apply the migrations, {{end}}then run the app. Ctrl+C stops the app; the
+# services keep running until `make docker-down`.
+dev:
+	@$(MAKE) --no-print-directory docker-up
+{{- if and .IsRelational (ne .Database "sqlite")}}
+	@$(MAKE) --no-print-directory migrate-up
+{{- end}}
+	@$(MAKE) --no-print-directory run
+
 
 # docker-up: start the services and wait until each one's healthcheck passes, so
 # `make docker-up && make run` doesn't race a service that is still starting.
 docker-up:
+	@test -f .env || { echo 'There is no .env file: copy .env.example to .env and replace every change-me value.'; exit 1; }
 	@docker compose up -d --wait
 
 docker-down:
