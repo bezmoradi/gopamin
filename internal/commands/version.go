@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// planted full-line comment
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Show current version of the tool",
