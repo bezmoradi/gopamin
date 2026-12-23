@@ -1,17 +1,6 @@
 #!/bin/sh
-# Prints one YAML file of a generated project as JSON: generate-yaml.sh <project> <path>.
-# Proctor reads only JSON output, so this reads the YAML gopamin writes: block
-# mappings and sequences, flow sequences and mappings of scalars, plain, quoted
-# and block (| and >) scalars, and comments. Anything else (anchors, tags, several
-# documents, a repeated key, a sequence at its key's indentation, a flow
-# collection inside another) exits 1 naming the line, so a file it can't read
-# fails the step instead of reading as something else. Plain true, false, null, ~
-# and integers become JSON values of their type; every other scalar, floats
-# included, is text. Keys are always text, so GitHub's on: stays "on".
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 case ${2:-} in
 '' | /* | .. | ../* | */.. | */../*)

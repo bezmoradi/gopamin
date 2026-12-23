@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Decides whether main's Proctor run can reuse the pull request run that already
-# passed on the same files (docs/development.md, "Reusing a pull request's verdict").
-# Anything it can't read or confirm means a full run, never a reuse.
 set -euo pipefail
 
 usage() {

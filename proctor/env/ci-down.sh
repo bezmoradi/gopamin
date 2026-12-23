@@ -1,7 +1,4 @@
 #!/bin/sh
-# down.sh in CI, where up.sh ran ci-up.sh: removes any sandbox container still
-# running, the build cache volume, the sandbox image and what ci-up.sh made in
-# the instance's folder.
 set -eu
 home=${PROCTOR_INSTANCE_DIR:?PROCTOR_INSTANCE_DIR is not set}
 [ -d "$home" ] || exit 0

@@ -1,7 +1,4 @@
 #!/bin/sh
-# Installs Gopamin from a GitHub release. This file is a template: the release
-# workflow renders it with the version and the archives' SHA-256 sums
-# (scripts/release-install.sh) and attaches the result to the release.
 set -eu
 
 version='@VERSION@'
@@ -48,16 +45,14 @@ check_sums() {
 	fi
 }
 
-# go_at_least GOVERSION MAJOR.MINOR.PATCH succeeds when a GOVERSION such as
-# go1.27.3, go1.27.10, go1.28rc1 (counted as 1.28.0) or "devel go1.28-abc" is
-# that version or later.
 go_at_least() {
 	gv_want=$2
 	gv_parts=$(printf '%s\n' "$1" | sed -n 's/^[^0-9]*go\([0-9][0-9]*\)\.\([0-9][0-9]*\)\(\.\([0-9][0-9]*\)\)\{0,1\}.*$/\1 \2 \4/p' | head -n 1)
 	[ -n "$gv_parts" ] || return 1
-	# shellcheck disable=SC2086
-	set -- $gv_parts
-	gv_major=$1 gv_minor=$2 gv_patch=${3:-0}
+	IFS=' ' read -r gv_major gv_minor gv_patch <<EOF
+$gv_parts
+EOF
+	gv_patch=${gv_patch:-0}
 	[ "${#gv_major}" -le 6 ] && [ "${#gv_minor}" -le 6 ] && [ "${#gv_patch}" -le 6 ] || return 1
 	gv_want_major=${gv_want%%.*}
 	gv_want_patch=${gv_want##*.}

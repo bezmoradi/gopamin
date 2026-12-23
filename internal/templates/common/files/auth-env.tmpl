@@ -1,13 +1,5 @@
-# Auth (JWT), checked by configs.Load at startup. Every application route requires a
-# bearer token, and the app refuses to start if a value below is missing or malformed.
-# JWT_SECRET signs and verifies tokens (HS256, at least 32 bytes). gopamin generated
-# a random one for this project; in production load it from a secret store.
 JWT_SECRET={{.Secrets.JWTSecret}}
 JWT_TTL=15m
 JWT_ISSUER={{.Name}}
 JWT_AUDIENCE={{.Name}}
-# Demo logins (POST /login), a placeholder for a real user store: <name>=<hash>
-# pairs, comma-separated. Each user reaches only the data it created. The passwords
-# were printed once when the project was generated; only their hashes are kept here.
-# Set a new one with `make hash-password`.
 AUTH_USERS=admin={{.Secrets.AdminPasswordHash}},demo={{.Secrets.DemoPasswordHash}}

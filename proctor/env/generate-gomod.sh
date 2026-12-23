@@ -1,12 +1,6 @@
 #!/bin/sh
-# Prints a generated project's go.mod as JSON: {"module", "go", "direct":
-# {"<module>": "<version>"}, "indirect": {...}}. It takes the module, go and
-# require directives, one per line or in a block; any other directive, or a
-# module required twice, exits 1, naming the line.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 no_link_path go.mod
 exec awk '

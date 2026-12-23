@@ -1,6 +1,4 @@
 #!/bin/sh
-# Renders scripts/install.sh for a release: puts the version and the four
-# archives' SHA-256 sums from DIST/SHA256SUMS in place of the placeholders.
 set -eu
 LC_ALL=C
 export LC_ALL

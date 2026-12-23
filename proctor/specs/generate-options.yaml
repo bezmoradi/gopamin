@@ -474,6 +474,15 @@ scenarios:
             $.exit_code: 0
             $.stdout_json: { "packages": 8 }
             $.stderr_text: ""
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["wk-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [brokers, cmd, configs, events, loggers, observability, shared, user-domain]
+            $.stdout_json.undeclared: []
     cleanup:
       - id: remove
         do: cli.run

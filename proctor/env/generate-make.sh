@@ -1,12 +1,6 @@
 #!/bin/sh
-# Prints a generated project's Makefile as JSON: {"targets": [...], "variables":
-# {"<NAME>": "<value>"}}, targets in file order, repeats kept, so a target the
-# concatenated templates define twice shows twice. Variables are the NAME := and
-# NAME ?= lines; recipe lines, comments and conditionals are skipped.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 no_link_path Makefile
 exec awk '

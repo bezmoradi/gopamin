@@ -1,0 +1,234 @@
+scenarios:
+  - id: gen-100
+    name: "gopamin new -t api -d postgres -b kafka: .go-arch-lint.yml declares exactly the components the project has and names no other in a dependency rule, and AGENTS.md has the section HTTP API"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "rl-rest-${run.id}", "-t", "api", "-d", "postgres", "-b", "kafka"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "rl-rest-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["rl-rest-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [api-response, brokers, cmd, cmd-server, configs, events, handlers, loggers, repositories, shared, user-domain, user-ports, user-services]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["rl-rest-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## HTTP API\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["rl-rest-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-101
+    name: "gopamin new -t api -p graphql -d mysql: .go-arch-lint.yml declares exactly the components the project has and names no other in a dependency rule, and AGENTS.md has the section GraphQL API"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "rl-graphql-${run.id}", "-t", "api", "-p", "graphql", "-d", "mysql"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "rl-graphql-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["rl-graphql-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [cmd, cmd-server, configs, handlers, loggers, repositories, shared, user-domain, user-ports, user-services]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["rl-graphql-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## GraphQL API\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["rl-graphql-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-102
+    name: "gopamin new -t api -p mcp -d sqlite -b redis -o otel -a jwt --audit: .go-arch-lint.yml declares exactly the components the project has and names no other in a dependency rule, and AGENTS.md has the section MCP server"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "rl-mcp-${run.id}", "-t", "api", "-p", "mcp", "-d", "sqlite", "-b", "redis", "-o", "otel", "-a", "jwt", "--audit"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "rl-mcp-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+        save:
+          admin_password: { from: $.stdout_text, capture: 'username "admin", password "([^"]+)"', secret: true }
+          demo_password: { from: $.stdout_text, capture: 'username "demo", password "([^"]+)"', secret: true }
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["rl-mcp-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [brokers, cmd, cmd-hashpassword, cmd-server, configs, events, handlers, loggers, migrations, observability, repositories, shared, user-domain, user-ports, user-services]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["rl-mcp-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## MCP server\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["rl-mcp-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-103
+    name: "gopamin new -t web-app -d mongodb: .go-arch-lint.yml declares exactly the components the project has and names no other in a dependency rule, and AGENTS.md has the section Web UI"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "rl-web-db-${run.id}", "-t", "web-app", "-d", "mongodb"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "rl-web-db-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["rl-web-db-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [cmd, cmd-server, configs, handlers, loggers, repositories, shared, user-domain, user-ports, user-services, web]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["rl-web-db-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## Web UI\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["rl-web-db-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-104
+    name: "gopamin new -t web-app -b redis: .go-arch-lint.yml declares exactly the components the project has and names no other in a dependency rule, and AGENTS.md has the section Web UI"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "rl-web-bus-${run.id}", "-t", "web-app", "-b", "redis"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "rl-web-bus-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["rl-web-bus-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [brokers, cmd, cmd-server, configs, events, handlers, loggers, repositories, shared, user-domain, user-ports, user-services, web]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["rl-web-bus-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## Web UI\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["rl-web-bus-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-105
+    name: "gopamin new -t worker -b rabbitmq -d postgres: .go-arch-lint.yml declares exactly the components the project has and names no other in a dependency rule, and AGENTS.md has the section Events"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "rl-worker-${run.id}", "-t", "worker", "-b", "rabbitmq", "-d", "postgres"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "rl-worker-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["rl-worker-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [brokers, cmd, configs, events, loggers, repositories, shared, user-domain, user-ports, user-services]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["rl-worker-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## Events\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["rl-worker-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+
+  - id: gen-106
+    name: "gopamin new -t api -d postgres -o otel: .go-arch-lint.yml declares exactly the components the project has and names no other in a dependency rule, and AGENTS.md has the section HTTP API"
+    steps:
+      - id: generate
+        do: cli.run
+        timeout: 120s
+        with: { command: new, args: ["-n", "rl-otel-${run.id}", "-t", "api", "-d", "postgres", "-o", "otel"] }
+        expect:
+          equal: { $.exit_code: 0, $.timed_out: false }
+          contains: { $.stdout_text: "rl-otel-${run.id} project has been successfully created." }
+          excludes: { $.stdout_text: [warning, Error] }
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["rl-otel-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [api-response, cmd, cmd-server, configs, handlers, loggers, observability, repositories, shared, user-domain, user-ports, user-services]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["rl-otel-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## HTTP API\n" }
+    cleanup:
+      - id: remove
+        do: cli.run
+        with: { command: remove, args: ["rl-otel-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }

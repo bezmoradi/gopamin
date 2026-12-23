@@ -13,3 +13,5 @@ specifications:
     path: specs/generate-data.yaml
   - id: generate-options
     path: specs/generate-options.yaml
+  - id: generate-rules
+    path: specs/generate-rules.yaml

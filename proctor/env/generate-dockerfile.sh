@@ -1,12 +1,6 @@
 #!/bin/sh
-# Prints a generated project's Dockerfile as JSON: {"syntax": "<the # syntax=
-# directive, or empty>", "instructions": ["FROM ...", ...]}, each instruction on
-# one line with its \ continuations joined by one space, comments and blank
-# lines left out.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 no_link_path Dockerfile
 exec awk '

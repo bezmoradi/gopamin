@@ -1,13 +1,5 @@
 #!/bin/sh
-# Puts something in the instance's work folder where gopamin would write a project:
-#   edges-seed.sh <name> dir|file|symlink|dirlink|repo
-# dir: a folder holding keep.txt and sub/note.txt; file: a file holding one line;
-# symlink: a symbolic link to missing-target, which doesn't exist; dirlink: a
-# symbolic link to a new empty folder, <name>-target; repo: a folder
-# holding only a new git repository whose user.name is "Edge <name>". Refuses a name
-# that is already taken, so a seed can't pass over leftovers.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
 if [ -e "$project" ] || [ -L "$project" ]; then
 	echo "edges-seed: '$1' already exists" >&2

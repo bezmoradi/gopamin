@@ -1,24 +1,4 @@
 #!/bin/sh
-# up.sh in CI. .github/workflows/proctor.yml runs proctor run --authoritative,
-# so Proctor runs the base commit's up.sh (the tested commit's with an approved
-# head), copied outside the checkout, and up.sh runs this when the workflow passes GOPAMIN_CI_SUBJECT. It
-# starts the instance, gopamin-01, as up.sh does locally, except that what the
-# tested commit generates runs only in a sandbox: the instance's bin/gopamin runs
-# bin/sandbox, which runs the build job's gopamin, or a script of the tested
-# checkout's proctor/env that the cli driver or ci-sandbox.sh sends there, in a
-# container with no network, a read-only root, no capabilities and the runner's
-# user. The container sees the instance's folder as the host does (bin/gopamin,
-# go.env, work/), but only work/ is the host's, and writable; the rest of the
-# folder is the container's own; the module cache is read-only, and only
-# generate-vet.sh gets a writable build cache, a volume kept for the run.
-# Nothing here runs a file of the tested commit on the host: it reads only the
-# go line of its go.mod.
-# GOPAMIN_CI_SUBJECT names the folder that holds ci-build.sh's gopamin and
-# modcache/. SANDBOX_BASE_IMAGE names the image's base by digest, which must have
-# a C compiler for cgo; the Go that go.mod names, first on PATH, is copied into
-# it. The binding, $PROCTOR_INSTANCE_DIR/binding.yaml, records the image's
-# digests and gives the cli driver bin/sandbox as its wrapper, so every command,
-# the readers included, runs in the sandbox (MODE-06). down.sh runs ci-down.sh.
 set -eu
 subject=${GOPAMIN_CI_SUBJECT:?GOPAMIN_CI_SUBJECT is not set}
 base=${SANDBOX_BASE_IMAGE:?SANDBOX_BASE_IMAGE is not set}
@@ -95,21 +75,11 @@ work="$home/work"
 mkdir -p "$home/bin" "$work"
 cat >"$home/bin/sandbox" <<EOF
 #!/bin/sh
-# sandbox PROGRAM [ARGS...] runs PROGRAM, $home/bin/gopamin
-# or a script of $envdir, in the sandbox (see ci-up.sh), with
-# every variable it is given but PATH, HOME and TMPDIR, plus GOPAMIN_SANDBOX=1 and
-# GOSUMDB=off: the module cache was checked when the build job filled it, and
-# there is no network to ask sum.golang.org again. It runs in the current folder
-# when that is in work/, and otherwise in the container's own /tmp. Proctor kills
-# the step's process group at its deadline, which can't reach a container, so a
-# watcher in its own session removes the container once this process is gone.
-vet=
-case \${1:-} in
-$home/bin/gopamin) ;;
-$envdir/generate-vet.sh) vet="--mount type=volume,src=$gocache,dst=/tmp/gopamin-proctor/gocache" ;;
-$envdir/*) ;;
+program=\${1:-}
+case \$program in
+$home/bin/gopamin | $envdir/*) ;;
 *)
-	echo "sandbox: can't run '\${1:-}': only $home/bin/gopamin and scripts of $envdir" >&2
+	echo "sandbox: can't run '\$program': only $home/bin/gopamin and scripts of $envdir" >&2
 	exit 125
 	;;
 esac
@@ -119,23 +89,28 @@ $work/*) ;;
 *) here=/tmp ;;
 esac
 names=\$(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | grep -vxE 'PATH|HOME|TMPDIR|PWD|OLDPWD|SHLVL|_')
-envs=
-for n in \$names; do envs="\$envs --env \$n"; done
+set -- --env GOPAMIN_SANDBOX=1 --env GOSUMDB=off "$built" "\$@"
+if [ "\$program" = "$envdir/generate-vet.sh" ]; then
+	set -- --mount "type=volume,src=$gocache,dst=/tmp/gopamin-proctor/gocache" "\$@"
+fi
+for n in \$names; do set -- --env "\$n" "\$@"; done
 name="gopamin-sandbox-\$\$-\$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
 if command -v setsid >/dev/null 2>&1; then
-	# shellcheck disable=SC2016
-	setsid sh -c 'while kill -0 "\$1" 2>/dev/null; do sleep 1; done; "\$2" rm -f "\$3"' watch "\$\$" "$docker" "\$name" </dev/null >/dev/null 2>&1 &
+	setsid "$home/bin/sandbox-watch" "\$\$" "\$name" </dev/null >/dev/null 2>&1 &
 fi
-# shellcheck disable=SC2086
 exec "$docker" run --rm -i --name "\$name" --label "$label" --network none --read-only \\
 	--cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \\
-	--tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env HOME=/tmp --env TMPDIR=/tmp \$envs \\
-	--env GOPAMIN_SANDBOX=1 --env GOSUMDB=off \\
+	--tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env HOME=/tmp --env TMPDIR=/tmp \\
 	--mount "type=tmpfs,dst=$home,tmpfs-size=268435456,tmpfs-mode=1777" --mount "type=bind,src=$work,dst=$work" \\
-	--mount "type=bind,src=$cache,dst=$cache,readonly" --mount "type=bind,src=$envdir,dst=$envdir,readonly" \$vet \\
-	--workdir "\$here" "$built" "\$@"
+	--mount "type=bind,src=$cache,dst=$cache,readonly" --mount "type=bind,src=$envdir,dst=$envdir,readonly" \\
+	--workdir "\$here" "\$@"
 EOF
-chmod 0755 "$home/bin/sandbox"
+cat >"$home/bin/sandbox-watch" <<EOF
+#!/bin/sh
+while kill -0 "\$1" 2>/dev/null; do sleep 1; done
+"$docker" rm -f "\$2"
+EOF
+chmod 0755 "$home/bin/sandbox" "$home/bin/sandbox-watch"
 printf '#!/bin/sh\nexec %s/bin/sandbox %s/bin/gopamin "$@"\n' "$home" "$home" >"$home/bin/gopamin"
 chmod 0755 "$home/bin/gopamin"
 printf 'GOPAMIN_GOROOT=%s\nGOPAMIN_GOMODCACHE=%s\n' "$goroot" "$cache" >"$home/go.env"

@@ -1,4 +1,3 @@
-{{- /* event_id (worker only) lets InsertOnce record a consumed event once; owner_id (-a jwt) scopes every query to its owner. MySQL compares text case-insensitively unless the collation says otherwise, so owner_id is binary there. */ -}}
 {{if eq .Database "postgres" -}}
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,

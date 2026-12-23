@@ -1,8 +1,3 @@
-# buf generate (make generate) turns proto/ into internal/adapters/proto. Both
-# plugins run pinned through `go run …@version`, so nothing enters go.mod; keep
-# protoc-gen-go equal to google.golang.org/protobuf and protoc-gen-connect-go
-# equal to connectrpc.com/connect/v2 in go.mod. The M option names each file's Go
-# package here instead of a go_package line in the .proto.
 version: v2
 plugins:
   - local: ["go", "run", "google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12"]

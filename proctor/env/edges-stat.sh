@@ -1,10 +1,5 @@
 #!/bin/sh
-# Prints what one name in the instance's work folder is, as JSON:
-# {"type": "none"|"dir"|"file"|"symlink"|"other", "text": <a file's text>,
-# "link": <a symbolic link's target>}; "text" and "link" are "" otherwise.
-# A symbolic link is reported as a link, never followed.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
 type=none text='' link=''
 if [ -L "$project" ]; then

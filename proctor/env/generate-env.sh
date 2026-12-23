@@ -1,11 +1,6 @@
 #!/bin/sh
-# Prints a generated project's .env as JSON, {"<NAME>": "<value>"}, in file order.
-# Blank lines and # comments are skipped; any other line must be NAME=value with
-# NAME in [A-Z_][A-Z0-9_]*, and a name given twice exits 1, naming the line.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 no_link_path .env
 exec awk '

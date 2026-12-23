@@ -1,6 +1,4 @@
-# shellcheck shell=sh disable=SC2034
-# Sourced by tree.sh, read.sh and remove.sh: checks the project argument names
-# one folder in the instance's work folder.
+#!/bin/sh
 home=${GOPAMIN_PROCTOR_HOME:?GOPAMIN_PROCTOR_HOME is not set; see proctor/env/up.sh}
 case ${1:-} in
 '' | . | .. | */*)
@@ -9,3 +7,4 @@ case ${1:-} in
 	;;
 esac
 project="$home/work/$1"
+export project
