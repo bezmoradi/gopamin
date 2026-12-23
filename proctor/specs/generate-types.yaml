@@ -85,6 +85,21 @@ scenarios:
             $.exit_code: 0
             $.stdout_json: { "packages": 1 }
             $.stderr_text: ""
+      - id: arch-rules
+        do: cli.run
+        with: { command: generate-rules, args: ["hw-${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.version: 3
+            $.stdout_json.components: [cmd]
+            $.stdout_json.undeclared: []
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["hw-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## What this project is\n" }
     cleanup:
       - id: remove
         do: cli.run
@@ -269,6 +284,12 @@ scenarios:
             $.exit_code: 0
             $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["api-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## HTTP API\n" }
     cleanup:
       - id: remove
         do: cli.run
@@ -452,6 +473,12 @@ scenarios:
             $.exit_code: 0
             $.stdout_json: { "packages": 13 }
             $.stderr_text: ""
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["web-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## Web UI\n" }
     cleanup:
       - id: remove
         do: cli.run
@@ -634,6 +661,12 @@ scenarios:
             $.exit_code: 0
             $.stdout_json: { "packages": 7 }
             $.stderr_text: ""
+      - id: agents
+        do: cli.run
+        with: { command: read, args: ["wk-${run.id}", "AGENTS.md"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n## Events\n" }
     cleanup:
       - id: remove
         do: cli.run
