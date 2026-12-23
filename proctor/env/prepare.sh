@@ -8,7 +8,6 @@ if [ -n "${GOPAMIN_CI_SUBJECT:-}" ]; then
 	echo "prepare: CI; the build job's gopamin and module cache are in $GOPAMIN_CI_SUBJECT"
 	exit 0
 fi
-# shellcheck source=proctor/env/common.sh
 . proctor/env/common.sh
 
 goroot=$(GOFLAGS='' go env GOROOT)

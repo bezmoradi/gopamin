@@ -6,9 +6,7 @@
 # (exit 2) a project folder that is one, and a name holding a newline, which
 # could forge an entry.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 [ ! -L "$project" ] || refuse "the project folder is a symbolic link: $project"
 if [ ! -d "$project" ]; then

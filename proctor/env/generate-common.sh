@@ -1,7 +1,8 @@
-# shellcheck shell=sh disable=SC2154
+#!/bin/sh
 # Sourced by the generate-*.sh readers after project.sh. They run on the trusted
 # host and read what the tested gopamin generated, so none of them may follow a
 # symbolic link out of the project: these exit 2 instead.
+: "${project:?project is not set: source project.sh first}"
 refuse() {
 	echo "refused: $1" >&2
 	exit 2

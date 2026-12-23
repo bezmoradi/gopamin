@@ -7,7 +7,6 @@
 # holding only a new git repository whose user.name is "Edge <name>". Refuses a name
 # that is already taken, so a seed can't pass over leftovers.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
 if [ -e "$project" ] || [ -L "$project" ]; then
 	echo "edges-seed: '$1' already exists" >&2

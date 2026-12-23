@@ -9,15 +9,11 @@
 # writes, $TMPDIR/gopamin-proctor/gocache, outside the repository and the module
 # cache, shared by every instance as Go allows.
 set -eu
-# shellcheck source=proctor/env/ci-sandbox.sh
 . "$(dirname "$0")/ci-sandbox.sh"
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 no_links
 sh "$(dirname "$0")/generate-gomod.sh" "$1" >/dev/null || refuse "go.mod holds more than module, go and require lines"
-# shellcheck source=/dev/null
 . "$home/go.env"
 tmp=${TMPDIR:-/tmp}
 cache="${tmp%/}/gopamin-proctor/gocache"

@@ -9,9 +9,7 @@
 # and integers become JSON values of their type; every other scalar, floats
 # included, is text. Keys are always text, so GitHub's on: stays "on".
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
-# shellcheck source=proctor/env/generate-common.sh
 . "$(dirname "$0")/generate-common.sh"
 case ${2:-} in
 '' | /* | .. | ../* | */.. | */../*)

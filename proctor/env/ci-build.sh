@@ -7,7 +7,6 @@
 # The build is static (CGO_ENABLED=0), so it runs in the sandbox's image.
 set -eu
 out=${1:?usage: sh proctor/env/ci-build.sh OUT.tar}
-# shellcheck source=proctor/env/common.sh
 . proctor/env/common.sh
 CGO_ENABLED=0 sh proctor/env/prepare.sh
 tar -cf "$out" -C "$shared/bin" gopamin -C "$tmp/gopamin-proctor" modcache

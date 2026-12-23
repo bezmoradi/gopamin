@@ -1,4 +1,4 @@
-# shellcheck shell=sh
+#!/bin/sh
 # Sourced first by a script of proctor/env that must run beside the tested gopamin
 # rather than on the host: one that needs gopamin's network or files (a local
 # listener, a module cache of its own), or that compiles what gopamin generated

@@ -5,7 +5,6 @@
 # the cache was checked when prepare filled it.
 set -eu
 home=${GOPAMIN_PROCTOR_HOME:?GOPAMIN_PROCTOR_HOME is not set; see proctor/env/up.sh}
-# shellcheck source=/dev/null
 . "$home/go.env"
 cd "$home/work"
 PATH="$GOPAMIN_GOROOT/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$GOPAMIN_GOMODCACHE" \

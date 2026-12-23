@@ -8,10 +8,8 @@
 # deadline. stdout and the exit code are gopamin's; stderr is gopamin's, then one
 # line, "proxy: <request line>" or "proxy: no request".
 set -eu
-# shellcheck source=proctor/env/ci-sandbox.sh
 . "$(dirname "$0")/ci-sandbox.sh"
 home=${GOPAMIN_PROCTOR_HOME:?GOPAMIN_PROCTOR_HOME is not set; see proctor/env/up.sh}
-# shellcheck source=/dev/null
 . "$home/go.env"
 switch=${1:?usage: edges-update-check.sh <switch> <gopamin args...>}
 shift

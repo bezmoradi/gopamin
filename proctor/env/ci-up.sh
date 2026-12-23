@@ -103,13 +103,11 @@ cat >"$home/bin/sandbox" <<EOF
 # when that is in work/, and otherwise in the container's own /tmp. Proctor kills
 # the step's process group at its deadline, which can't reach a container, so a
 # watcher in its own session removes the container once this process is gone.
-vet=
-case \${1:-} in
-$home/bin/gopamin) ;;
-$envdir/generate-vet.sh) vet="--mount type=volume,src=$gocache,dst=/tmp/gopamin-proctor/gocache" ;;
-$envdir/*) ;;
+program=\${1:-}
+case \$program in
+$home/bin/gopamin | $envdir/*) ;;
 *)
-	echo "sandbox: can't run '\${1:-}': only $home/bin/gopamin and scripts of $envdir" >&2
+	echo "sandbox: can't run '\$program': only $home/bin/gopamin and scripts of $envdir" >&2
 	exit 125
 	;;
 esac
@@ -119,23 +117,28 @@ $work/*) ;;
 *) here=/tmp ;;
 esac
 names=\$(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | grep -vxE 'PATH|HOME|TMPDIR|PWD|OLDPWD|SHLVL|_')
-envs=
-for n in \$names; do envs="\$envs --env \$n"; done
+set -- --env GOPAMIN_SANDBOX=1 --env GOSUMDB=off "$built" "\$@"
+if [ "\$program" = "$envdir/generate-vet.sh" ]; then
+	set -- --mount "type=volume,src=$gocache,dst=/tmp/gopamin-proctor/gocache" "\$@"
+fi
+for n in \$names; do set -- --env "\$n" "\$@"; done
 name="gopamin-sandbox-\$\$-\$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
 if command -v setsid >/dev/null 2>&1; then
-	# shellcheck disable=SC2016
-	setsid sh -c 'while kill -0 "\$1" 2>/dev/null; do sleep 1; done; "\$2" rm -f "\$3"' watch "\$\$" "$docker" "\$name" </dev/null >/dev/null 2>&1 &
+	setsid "$home/bin/sandbox-watch" "\$\$" "\$name" </dev/null >/dev/null 2>&1 &
 fi
-# shellcheck disable=SC2086
 exec "$docker" run --rm -i --name "\$name" --label "$label" --network none --read-only \\
 	--cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \\
-	--tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env HOME=/tmp --env TMPDIR=/tmp \$envs \\
-	--env GOPAMIN_SANDBOX=1 --env GOSUMDB=off \\
+	--tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --env HOME=/tmp --env TMPDIR=/tmp \\
 	--mount "type=tmpfs,dst=$home,tmpfs-size=268435456,tmpfs-mode=1777" --mount "type=bind,src=$work,dst=$work" \\
-	--mount "type=bind,src=$cache,dst=$cache,readonly" --mount "type=bind,src=$envdir,dst=$envdir,readonly" \$vet \\
-	--workdir "\$here" "$built" "\$@"
+	--mount "type=bind,src=$cache,dst=$cache,readonly" --mount "type=bind,src=$envdir,dst=$envdir,readonly" \\
+	--workdir "\$here" "\$@"
 EOF
-chmod 0755 "$home/bin/sandbox"
+cat >"$home/bin/sandbox-watch" <<EOF
+#!/bin/sh
+while kill -0 "\$1" 2>/dev/null; do sleep 1; done
+"$docker" rm -f "\$2"
+EOF
+chmod 0755 "$home/bin/sandbox" "$home/bin/sandbox-watch"
 printf '#!/bin/sh\nexec %s/bin/sandbox %s/bin/gopamin "$@"\n' "$home" "$home" >"$home/bin/gopamin"
 chmod 0755 "$home/bin/gopamin"
 printf 'GOPAMIN_GOROOT=%s\nGOPAMIN_GOMODCACHE=%s\n' "$goroot" "$cache" >"$home/go.env"

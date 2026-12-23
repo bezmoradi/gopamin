@@ -1,4 +1,4 @@
-# shellcheck shell=sh disable=SC2034
+#!/bin/sh
 # Sourced by the environment scripts, which Proctor runs from the repository root.
 # prepare builds gopamin into one folder per checkout, outside the repository; the
 # Go module cache is shared by every checkout on the machine, since Go keeps it
@@ -8,3 +8,4 @@ tmp=${TMPDIR:-/tmp}
 tmp=${tmp%/}
 shared="$tmp/gopamin-proctor/$(printf '%s' "$repo" | cksum | cut -d ' ' -f 1)"
 modcache="$tmp/gopamin-proctor/modcache"
+export shared modcache

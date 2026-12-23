@@ -3,10 +3,8 @@
 # with GOPROXY=off its `go get` can't find a module and the generation fails.
 # The cache is made in the instance's folder, outside work/, and removed after.
 set -eu
-# shellcheck source=proctor/env/ci-sandbox.sh
 . "$(dirname "$0")/ci-sandbox.sh"
 home=${GOPAMIN_PROCTOR_HOME:?GOPAMIN_PROCTOR_HOME is not set; see proctor/env/up.sh}
-# shellcheck source=/dev/null
 . "$home/go.env"
 cache=$(mktemp -d "$home/edges-modcache.XXXXXX")
 trap 'chmod -R u+w "$cache" 2>/dev/null; rm -rf "$cache"' EXIT

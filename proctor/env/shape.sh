@@ -6,7 +6,6 @@
 set -u
 shared=$1 dir=$2 mode=$3 n=$4
 shift 4
-# shellcheck source=/dev/null
 . "$shared/go.env"
 mkdir -p "$dir"
 cd "$dir" || exit 1

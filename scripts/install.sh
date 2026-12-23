@@ -55,9 +55,10 @@ go_at_least() {
 	gv_want=$2
 	gv_parts=$(printf '%s\n' "$1" | sed -n 's/^[^0-9]*go\([0-9][0-9]*\)\.\([0-9][0-9]*\)\(\.\([0-9][0-9]*\)\)\{0,1\}.*$/\1 \2 \4/p' | head -n 1)
 	[ -n "$gv_parts" ] || return 1
-	# shellcheck disable=SC2086
-	set -- $gv_parts
-	gv_major=$1 gv_minor=$2 gv_patch=${3:-0}
+	IFS=' ' read -r gv_major gv_minor gv_patch <<EOF
+$gv_parts
+EOF
+	gv_patch=${gv_patch:-0}
 	[ "${#gv_major}" -le 6 ] && [ "${#gv_minor}" -le 6 ] && [ "${#gv_patch}" -le 6 ] || return 1
 	gv_want_major=${gv_want%%.*}
 	gv_want_patch=${gv_want##*.}

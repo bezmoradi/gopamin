@@ -4,7 +4,6 @@
 # "link": <a symbolic link's target>}; "text" and "link" are "" otherwise.
 # A symbolic link is reported as a link, never followed.
 set -eu
-# shellcheck source=proctor/env/project.sh
 . "$(dirname "$0")/project.sh"
 type=none text='' link=''
 if [ -L "$project" ]; then
