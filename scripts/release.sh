@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Builds a release into OUTDIR: an archive per platform holding gopamin,
-# LICENSE, NOTICES.txt and a SHA256SUMS of those files; the third-party
-# notices; the rendered install.sh; and a SHA256SUMS of all of them. The
-# release workflow runs it for a tag; it runs the same way locally.
 set -euo pipefail
 
 usage() {

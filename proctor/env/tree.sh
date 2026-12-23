@@ -1,10 +1,4 @@
 #!/bin/sh
-# Prints one generated project as JSON: whether it exists, whether it has a .git
-# folder, and every entry below it outside .git but folders, as
-# {"<path>": "file"}, or "symlink" for a symbolic link and "other" for anything
-# else. It runs on the trusted host and follows no symbolic link: it refuses
-# (exit 2) a project folder that is one, and a name holding a newline, which
-# could forge an entry.
 set -eu
 . "$(dirname "$0")/project.sh"
 . "$(dirname "$0")/generate-common.sh"

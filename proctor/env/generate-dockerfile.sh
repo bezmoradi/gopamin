@@ -1,8 +1,4 @@
 #!/bin/sh
-# Prints a generated project's Dockerfile as JSON: {"syntax": "<the # syntax=
-# directive, or empty>", "instructions": ["FROM ...", ...]}, each instruction on
-# one line with its \ continuations joined by one space, comments and blank
-# lines left out.
 set -eu
 . "$(dirname "$0")/project.sh"
 . "$(dirname "$0")/generate-common.sh"

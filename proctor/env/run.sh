@@ -1,7 +1,4 @@
 #!/bin/sh
-# Runs gopamin's Proctor suite locally: sh proctor/env/run.sh [N] [proctor run flags]
-# N is the number of instances (default 1). Needs proctor on PATH and, for prepare,
-# the network.
 set -eu
 cd "$(dirname "$0")/../.."
 instances=1

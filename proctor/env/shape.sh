@@ -1,8 +1,4 @@
 #!/bin/sh
-# prepare.sh's worker: generates one shape from shapes.txt with the shared module
-# cache, online (to fill it, checking each new module against the checksum
-# database) or offline (to prove it is enough). Offline also means GOSUMDB=off:
-# Go checks new modules against sum.golang.org even with GOPROXY=off.
 set -u
 shared=$1 dir=$2 mode=$3 n=$4
 shift 4
@@ -21,8 +17,6 @@ if PATH="$GOPAMIN_GOROOT/bin:$PATH" GOTOOLCHAIN=local GOMODCACHE="$GOPAMIN_GOMOD
 	rm -rf "shape$n"
 	echo "$n $* ok"
 else
-	# A run that succeeded but printed a warning leaves its folder; drop it so a
-	# retry in this folder can generate the shape again. The log stays.
 	rm -rf "shape$n"
 	echo "$n $* failed, see $dir/shape$n.log"
 fi

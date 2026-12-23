@@ -1,6 +1,3 @@
-# MySQL. The app reads MYSQL_URL, which takes its port from MYSQL_PORT; the other
-# keys configure the compose container, so keep the URL in step with them. Percent-encode reserved characters
-# in the password.
 MYSQL_PORT=3306
 MYSQL_URL=mysql://app:{{.Secrets.DatabasePassword}}@localhost:${MYSQL_PORT}/{{.Database}}-testing
 MYSQL_DATABASE={{.Database}}-testing

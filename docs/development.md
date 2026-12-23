@@ -27,13 +27,31 @@ sh proctor/env/run.sh
 
 CI runs the same suite on every pull request to `main`; [CLAUDE.md](../CLAUDE.md#proctor) explains writing scenarios and the CI jobs.
 
+## Comments
+
+No file here carries a comment or a lint suppression, apart from the few lines [CLAUDE.md](../CLAUDE.md#conventions) names. One command checks it:
+
+```sh
+go run ./internal/nocomments
+```
+
+The Comments workflow runs it on every pull request and every push to `main`. To run it before each commit too, turn on the repository's Git hook once per clone:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+It reads every file Git tracks and every new one Git doesn't ignore, each with a tokenizer for its language, and prints `file:line` for each comment. A template is read as the file it generates, which `internal/templates/main.go` names, with its actions taken out. The check also reads the shell in a workflow's `run:`, a Makefile recipe, a Dockerfile's `RUN` and a script written by a here-document. Any other string is data, so it doesn't see a comment inside an awk, jq or perl program in quotes: keep those free of comments by hand. A file type it doesn't know fails the check; add it to `internal/nocomments/languages.go`.
+
+The scripts are clean under `shellcheck -x -P SCRIPTDIR -S warning proctor/env/*.sh scripts/*.sh`.
+
 ## Reusing a pull request's verdict
 
 A pull request must be up to date with `main` and is squashed, so the commit on `main` usually has exactly the files its last Proctor run tested. The Proctor workflow then skips the second run. On a push to `main`, its `reuse` job runs `scripts/reuse-pr-verdict.sh`, which says yes only when the pull request's run passed and its signed attestation, made by `proctor.yml` in this repository, names the same Git tree as the pushed commit. Any doubt, a missing attestation or a failure of the job itself means the full suite runs. The verdict job names the run it reused.
 
 ## Dependencies
 
-Dependabot (`.github/dependabot.yml`) proposes updates once a week for the workflows' actions and for Gopamin's own Go modules, each in one grouped pull request, after a version has been out for seven days. It can't see the versions Gopamin writes into generated projects, or the CI sandbox image, so those are raised by hand: `modulePins` and `securityFloor` in `internal/scaffolder/versions.go`, the tool versions in `makefile.tmpl`, the images in `docker-compose.tmpl` and the Dockerfile template, and `SANDBOX_BASE_IMAGE` in `proctor.yml`.
+Dependabot (`.github/dependabot.yml`) proposes updates once a week for the workflows' actions, which are pinned to full commit SHAs, and for Gopamin's own Go modules, each in one grouped pull request, after a version has been out for seven days. It can't see the versions Gopamin writes into generated projects, or the CI sandbox image, so those are raised by hand: `modulePins` and `securityFloor` in `internal/scaffolder/versions.go`, the tool versions in `makefile.tmpl`, the images in `docker-compose.tmpl` and the Dockerfile template, and `SANDBOX_BASE_IMAGE` in `proctor.yml`.
 
 A Dependabot pull request that changes `.github/` still needs the owner's `review-override` label. Its workflows read Dependabot's secrets, not the Actions ones, so the `claude-review` check needs `CLAUDE_CODE_OAUTH_TOKEN` there too (Settings, Secrets and variables, Dependabot).
 

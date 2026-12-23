@@ -1,14 +1,4 @@
 #!/bin/sh
-# Starts a generated project's app, without any service it needs, to show how it
-# refuses to start:
-#   generate-start.sh <folder> <settings> [NAME=VALUE]
-# <settings> is generated (the project's .env), example (.env.example copied to
-# .env) or none (no .env, as in a fresh clone). NAME=VALUE replaces that key's line
-# in .env; PORT=busy sets PORT to a port a local listener already holds. The app is
-# built offline and runs in a copy, so the project stays as gopamin wrote it. stdout
-# and the exit code are the app's; an app that starts is stopped after 20 s by
-# SIGALRM. Unlike generate-vet.sh this runs the generated code: in CI only in the
-# sandbox, with a build cache of its own that nothing else reads.
 set -eu
 . "$(dirname "$0")/ci-sandbox.sh"
 . "$(dirname "$0")/project.sh"

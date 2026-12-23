@@ -34,7 +34,7 @@ func (g *generator) envFile(keys ...string) {
 		DatabaseRootPassword: "change-me",
 		BrokerPassword:       "change-me",
 	}
-	g.err = renderFile(keys, &example, ".env.example", "# Copy this file to .env and replace every change-me value.\n\n")
+	g.err = renderFile(keys, &example, ".env.example")
 }
 
 func (g *generator) need(modules ...string) {

@@ -1,7 +1,4 @@
 #!/bin/sh
-# Runs gofmt -l over a generated project with the gofmt of the Go that prepare.sh
-# chose, outside the repository, and prints {"go_files": <count>, "unformatted":
-# [<path>, ...]}, so a project with no Go files can't pass as formatted.
 set -eu
 . "$(dirname "$0")/project.sh"
 . "$(dirname "$0")/generate-common.sh"

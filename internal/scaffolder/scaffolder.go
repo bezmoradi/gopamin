@@ -132,13 +132,12 @@ func DirectoryName(name string) string {
 }
 
 func fileGenerator(keys []string, p *Project) error {
-	return renderFile(keys, p, "", "")
+	return renderFile(keys, p, "")
 }
 
-func renderFile(keys []string, p *Project, outName, header string) error {
+func renderFile(keys []string, p *Project, outName string) error {
 	var concatenatedContent strings.Builder
 	var fileName string
-	concatenatedContent.WriteString(header)
 
 	for _, key := range keys {
 		content, name, err := templates.Lookup(key)

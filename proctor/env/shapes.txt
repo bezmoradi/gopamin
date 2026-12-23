@@ -1,9 +1,3 @@
-# The gopamin new flags of every project shape a scenario generates, one per line.
-# prepare.sh generates each one with the network on, into the shared module cache,
-# then again with GOPROXY=off to prove the cache holds it. Go selects other module
-# versions for other combinations, so a shape missing here can fail offline with
-# "module lookup disabled by GOPROXY=off": add it here in the same change as the
-# scenario. The first block has each value alone, the second a few combinations.
 -t hello-world
 -t api -d mysql
 -t api -d postgres
@@ -34,7 +28,6 @@
 -t api -d postgres -b kafka -o otel
 -t api -p mcp -d sqlite -a jwt --audit
 -t web-app -d sqlite -b redis
-# validation.yaml's accepted rows (val-101..val-111), which between them use every value of every flag.
 -t api -d mysql -c github
 -t hello-world -c gitlab
 -t api -d postgres -b kafka -o otel -a jwt -s swagger -c gitlab

@@ -1,7 +1,4 @@
 #!/bin/sh
-# Starts one instance: its own copy of the gopamin prepare built, an empty work
-# folder the scenarios generate projects in, and the binding Proctor reads. In CI
-# (GOPAMIN_CI_SUBJECT set) ci-up.sh starts it instead.
 set -eu
 if [ -n "${GOPAMIN_CI_SUBJECT:-}" ]; then
 	exec sh proctor/env/ci-up.sh

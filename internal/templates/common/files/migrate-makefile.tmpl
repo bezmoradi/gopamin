@@ -1,9 +1,6 @@
 MIGRATE_VERSION := v4.20.1
 MIGRATIONS_DIR := migrations
 
-# Read .env as make variables, so the migrations use the app's database URL. They
-# are not exported: no recipe gets the secrets in its environment, and a variable
-# set in your shell still wins over .env for `make run`.
 ifneq (,$(wildcard .env))
 include .env
 endif
@@ -13,28 +10,19 @@ MIGRATE_TAGS := postgres
 DATABASE_URL ?= $(POSTGRES_URL)
 {{- else if eq .Database "mysql" -}}
 MIGRATE_TAGS := mysql
-# golang-migrate's mysql driver wants the host in tcp(...): mysql://user:pass@tcp(host:3306)/db.
 DATABASE_URL ?= $(shell printf '%s' '$(MYSQL_URL)' | sed -E 's|^mysql://([^@]*)@([^/]*)/|mysql://\1@tcp(\2)/|')
 {{- else if eq .Database "sqlite" -}}
 MIGRATE_TAGS := sqlite
 DATABASE_URL ?= sqlite://$(SQLITE_DB_URL)
 {{- end}}
 
-# migrate: the golang-migrate CLI, pinned via `go run …@version` with the driver
-# build tag, so it never enters this project's go.mod (matching `make lint`/`arch-check`).
-# The first run compiles the tool (slow, one-time); later runs use the build cache.
 MIGRATE := go run -tags '$(MIGRATE_TAGS)' github.com/golang-migrate/migrate/v4/cmd/migrate@$(MIGRATE_VERSION)
 
-# migrate-up: apply every pending migration. {{if eq .Database "sqlite"}}The app also applies them at startup;
-# both record them in the same table.{{else}}Run this once before first boot — the
-# app doesn't create its schema at startup.{{end}}
 migrate-up:
 	@$(MIGRATE) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" up
 
-# migrate-down: roll back the most recent migration.
 migrate-down:
 	@$(MIGRATE) -path $(MIGRATIONS_DIR) -database "$(DATABASE_URL)" down 1
 
-# migrate-create: scaffold a new up/down pair, e.g. `make migrate-create name=add_email`.
 migrate-create:
 	@$(MIGRATE) create -ext sql -dir $(MIGRATIONS_DIR) -seq $(name)

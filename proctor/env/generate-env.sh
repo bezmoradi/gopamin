@@ -1,7 +1,4 @@
 #!/bin/sh
-# Prints a generated project's .env as JSON, {"<NAME>": "<value>"}, in file order.
-# Blank lines and # comments are skipped; any other line must be NAME=value with
-# NAME in [A-Z_][A-Z0-9_]*, and a name given twice exits 1, naming the line.
 set -eu
 . "$(dirname "$0")/project.sh"
 . "$(dirname "$0")/generate-common.sh"

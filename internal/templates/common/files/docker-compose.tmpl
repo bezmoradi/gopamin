@@ -1,6 +1,3 @@
-# Local development services. Every port is published on 127.0.0.1 only, so
-# other machines on your network can't reach them, and the passwords in .env were
-# generated for this project.
 services:
 {{- if eq .Database "postgres"}}
   psql:
@@ -60,8 +57,6 @@ services:
     volumes:
       - cassandra_volume:/var/lib/cassandra
     healthcheck:
-      # A CQL query, not `nodetool status`: the node reports UN before port 9042
-      # accepts clients.
       test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES' > /dev/null"]
       interval: 15s
       timeout: 10s
@@ -72,16 +67,12 @@ services:
     image: "amazon/dynamodb-local:3.3.2"
     command: "-jar DynamoDBLocal.jar -sharedDb -dbPath ./data"
     working_dir: /home/dynamodblocal
-    # The image's user (uid 1000) can't write the data directory: Docker creates a
-    # new volume, like a missing bind directory, owned by root.
     user: root
     ports:
       - "127.0.0.1:${DYNAMODB_PORT}:8000"
     volumes:
       - dynamodb_volume:/home/dynamodblocal/data
     healthcheck:
-      # A real ListTables call (DynamoDB Local accepts any credentials): the port
-      # answers before the first request can be served.
       test: ["CMD-SHELL", "curl -s -X POST http://localhost:8000 -H 'Content-Type: application/x-amz-json-1.0' -H 'X-Amz-Target: DynamoDB_20120810.ListTables' -H 'Authorization: AWS4-HMAC-SHA256 Credential=local/20200101/us-east-1/dynamodb/aws4_request, SignedHeaders=host, Signature=0' -d '{}' | grep -q TableNames"]
       interval: 5s
       timeout: 5s
@@ -96,8 +87,6 @@ services:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
-      # PLAINTEXT is for the host (localhost:${KAFKA_PORT}); DOCKER is for containers on
-      # the compose network, such as the project's own image (kafka:19092).
       KAFKA_LISTENERS: PLAINTEXT://:9092,DOCKER://:19092,CONTROLLER://:9093
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:${KAFKA_PORT},DOCKER://kafka:19092
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
@@ -125,10 +114,6 @@ services:
     volumes:
       - rabbitmq_volume:/var/lib/rabbitmq
     healthcheck:
-      # Connect to the AMQP port itself: the node answers `rabbitmq-diagnostics
-      # ping` seconds before the listener accepts connections. Not the CLI at
-      # all: run as root before the broker has written its Erlang cookie, it
-      # writes one the broker can't read, and the broker exits.
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5672"]
       interval: 10s
       timeout: 10s
@@ -155,8 +140,8 @@ services:
     volumes:
       - ./configs/otel-collector.yaml:/etc/otel/config.yaml
     ports:
-      - "127.0.0.1:${COLLECTOR_GRPC_PORT}:4317" # OTLP gRPC
-      - "127.0.0.1:${COLLECTOR_HTTP_PORT}:4318" # OTLP HTTP
+      - "127.0.0.1:${COLLECTOR_GRPC_PORT}:4317"
+      - "127.0.0.1:${COLLECTOR_HTTP_PORT}:4318"
 {{- end}}
 {{- if or (eq .Database "postgres") (eq .Database "mysql") (eq .Database "mongodb") (eq .Database "cassandra") (eq .Database "dynamodb") (eq .Broker "redis") (eq .Broker "rabbitmq")}}
 

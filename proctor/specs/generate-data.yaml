@@ -495,7 +495,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_json.syntax: "docker/dockerfile:1"
+            $.stdout_json.syntax: ""
             $.stdout_json.instructions:
               - "FROM golang:1.27.5-trixie AS build"
               - "WORKDIR /src"

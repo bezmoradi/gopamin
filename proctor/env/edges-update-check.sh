@@ -1,12 +1,4 @@
 #!/bin/sh
-# Shows whether gopamin runs its update check, without the network:
-#   edges-update-check.sh <switch> <gopamin args...>
-# <switch> is - (none) or NAME=VALUE for CI, GITHUB_ACTIONS or GOPAMIN_NO_UPDATE_CHECK,
-# the only one of the three set. gopamin runs in the instance's work folder with
-# HTTPS_PROXY at a local listener that records the first request line and never
-# answers, so a check that runs asks it for api.github.com and waits for its own
-# deadline. stdout and the exit code are gopamin's; stderr is gopamin's, then one
-# line, "proxy: <request line>" or "proxy: no request".
 set -eu
 . "$(dirname "$0")/ci-sandbox.sh"
 home=${GOPAMIN_PROCTOR_HOME:?GOPAMIN_PROCTOR_HOME is not set; see proctor/env/up.sh}

@@ -1,10 +1,7 @@
-# OpenTelemetry (read natively by the SDK/exporters — see internal/adapters/observability)
 OTEL_SERVICE_NAME={{.Name}}
-# The collector container's ports on this machine; the app exports to the gRPC one.
 COLLECTOR_GRPC_PORT=4317
 COLLECTOR_HTTP_PORT=4318
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:${COLLECTOR_GRPC_PORT}
 OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=development
-# Sampler: 100% in dev. Lower the ratio in production and/or do tail-sampling in the collector.
 OTEL_TRACES_SAMPLER=parentbased_traceidratio
 OTEL_TRACES_SAMPLER_ARG=1.0

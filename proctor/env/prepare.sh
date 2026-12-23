@@ -1,8 +1,4 @@
 #!/bin/sh
-# Runs once before the instances start, with the network on: builds gopamin from
-# this checkout and makes sure the shared Go module cache holds every module the
-# shapes in shapes.txt need, so the scenarios can generate projects with GOPROXY=off.
-# In CI (GOPAMIN_CI_SUBJECT set) the build job did this with ci-build.sh.
 set -eu
 if [ -n "${GOPAMIN_CI_SUBJECT:-}" ]; then
 	echo "prepare: CI; the build job's gopamin and module cache are in $GOPAMIN_CI_SUBJECT"
@@ -35,7 +31,7 @@ rm -f "$shared/warm.stamp"
 warm="$shared/warm"
 rm -rf "$warm"
 mkdir -p "$warm"
-grep -v '^[[:space:]]*\(#\|$\)' proctor/env/shapes.txt | awk '{ print NR " " $0 }' >"$warm/all"
+awk '{ print NR " " $0 }' proctor/env/shapes.txt >"$warm/all"
 
 generate() {
 	xargs -P 8 -L 1 sh proctor/env/shape.sh "$shared" "$warm/$1" "$1" <"$2" | LC_ALL=C sort -n >"$warm/$1.results" || true
