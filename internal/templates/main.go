@@ -147,3 +147,12 @@ func Lookup(key string) ([]byte, string, error) {
 	}
 	return content, t.out, nil
 }
+
+func Output(source string) (string, bool, bool) {
+	for key, t := range registry {
+		if t.src == source {
+			return t.out, verbatim[key], true
+		}
+	}
+	return "", false, false
+}
