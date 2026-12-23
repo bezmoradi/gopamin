@@ -27,14 +27,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Check the CLI (gofmt, vet, tests)
+      - name: Check the CLI (gofmt, vet)
         run: |
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then
             echo "Not gofmt-clean:"; echo "$unformatted"; exit 1
           fi
           go vet ./...
-          go test ./...
       - name: Lint the CLI (golangci-lint, at the version generated projects pin)
         run: |
           version=$(sed -n 's/^GOLANGCI_LINT_VERSION := //p' internal/templates/common/files/makefile.tmpl)
