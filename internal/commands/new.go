@@ -108,7 +108,7 @@ wrote but leaves the folder and its .git.`)
 	newCmd.Flags().StringVarP(&ci, "ci", "c", "", `Optional CI pipeline to generate. Available values are:
  - github (.github/workflows/ci.yml)
  - gitlab (.gitlab-ci.yml)
-The pipeline runs build, "make lint", and "make arch-check".`)
+The pipeline runs "go build ./..." and "make check".`)
 
 	newCmd.Flags().StringVarP(&observability, "observability", "o", "", `Optional observability stack to generate (for "api", "web-app", and "worker"). Available values are:
  - otel (OpenTelemetry: traces + Go runtime metrics, OTLP export to a collector; HTTP

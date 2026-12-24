@@ -3,8 +3,8 @@ stages:
 
 verify:
   stage: verify
+  timeout: 30 minutes
   image: golang:{{ .GoVersion }}
   script:
     - go build ./...
-    - make lint
-    - make arch-check
+    - make check
