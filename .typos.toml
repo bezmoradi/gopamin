@@ -1,5 +1,5 @@
 [type.edges-specification]
-extend-glob = ["proctor/specs/edges.yaml"]
+extend-glob = ["edges.yaml"]
 
 [type.edges-specification.extend-words]
 caf = "caf"

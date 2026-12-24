@@ -31,7 +31,7 @@ It runs every check that a machine can, with the same scripts as CI, and goes on
 
 There are no unit tests. After a change to the templates or the scaffolder, also generate the shapes it reaches: [CLAUDE.md](../CLAUDE.md#testing) says which checks and shapes, and [how to write scenarios](../CLAUDE.md#proctor).
 
-The files `.typos.toml`, `.gitleaks.toml` and `.markdownlint-cli2.jsonc` hold the linters' settings. The scripts make each linter read only its own file, so a settings or ignore file elsewhere changes nothing. Allow a false alarm there, by its exact value and path. If the secret scan finds a real secret, revoke it first, and don't write it in an issue or a pull request.
+The files `.typos.toml`, `.gitleaks.toml` and `.markdownlint-cli2.jsonc` hold the linters' settings. The scripts make each linter read only its own file, so a settings or ignore file elsewhere changes nothing. Allow a false alarm there, by its exact value and path; `typos` can match only a file name. If the secret scan finds a real secret, revoke it first, and don't write it in an issue or a pull request.
 
 CI runs these checks on every pull request, on every push to `main`, every Monday at 06:17 UTC and when someone starts it by hand. On Mondays it meets what changed outside this repository: new vulnerabilities, and new versions of the modules that generated projects install.
 

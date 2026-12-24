@@ -73,7 +73,7 @@ lint_generated_ci() {
 	chmod -R a+rX "$scratch"
 	failed=
 	in_container "$scratch/generated" "$actionlint" -config-file /dev/null || failed="$failed actionlint"
-	in_container "$scratch/generated" "$zizmor" --no-config --offline --strict-collection --no-progress --color never .github || failed="$failed zizmor"
+	in_container "$scratch/generated" "$zizmor" --no-config --collect all --offline --strict-collection --no-progress --color never .github || failed="$failed zizmor"
 	[ -z "$failed" ] || stop "the workflow that gopamin new -c github writes failed:$failed"
 }
 
@@ -156,7 +156,7 @@ tests)
 	lint_tests
 	;;
 zizmor)
-	docker run --rm --env GH_TOKEN --volume "$root:/src:ro" --workdir /src "$zizmor" --config .github/zizmor.yml --strict-collection --no-progress --color never .github
+	docker run --rm --env GH_TOKEN --volume "$root:/src:ro" --workdir /src "$zizmor" --config .github/zizmor.yml --collect all --strict-collection --no-progress --color never .github
 	;;
 *)
 	stop "usage: scripts/lint.sh actionlint|generated-ci|go|links|markdown|secrets|shell|spelling|tests|zizmor" 2
