@@ -56,6 +56,8 @@ Every pull request carries exactly one of the labels `breaking` and `not-breakin
 
 Projects that already exist never change, so a fix or an addition in new projects isn't breaking. A Dependabot pull request without a label counts as not breaking.
 
+A patch release holds no breaking change: the release workflow refuses it when a pull request since `vX.Y.0` is labelled `breaking` or has neither label. Correct a wrong label and run the job again, or release a new minor or major version.
+
 ## Comments
 
 No file here carries a comment or a lint suppression, apart from the few lines [CLAUDE.md](../CLAUDE.md#conventions) names. One command checks it, and so do CI and the `pre-commit` hook:
@@ -118,7 +120,7 @@ From a clean checkout, with `<version>` equal to `VERSION` in `internal/commands
 
 ## Releasing
 
-Only the owner (`bezmoradi`) can release: `.github/workflows/release.yml` refuses a tag pushed by anyone else, one not on `main`, one that doesn't equal `VERSION`, and a commit whose CI and Proctor runs on `main` didn't both pass. A Proctor run that [reused a pull request's verdict](#reusing-a-pull-requests-verdict) counts as passed.
+Only the owner (`bezmoradi`) can release: `.github/workflows/release.yml` refuses a tag pushed by anyone else, one not on `main`, one that doesn't equal `VERSION`, a commit whose CI and Proctor runs on `main` didn't both pass, and a [patch release with a breaking change](#breaking-or-not). A Proctor run that [reused a pull request's verdict](#reusing-a-pull-requests-verdict) counts as passed.
 
 1. Set `VERSION` in `internal/commands/constants.go` to the new version (`vX.Y.Z`), and merge that to `main`. The Proctor scenarios check only the version's format, so the bump changes nothing in `proctor/`.
 2. Tag `main` and push the tag:
