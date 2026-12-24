@@ -1,0 +1,19 @@
+#!/bin/sh
+[ "$(uname -s)" = Darwin ] || exit 0
+set -e
+cd "$(git rev-parse --show-toplevel)"
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+trap 'exit 1' HUP INT TERM
+awk '$2 !~ /^0+$/ { print $2 }' | sort -u >"$scratch/commits"
+objects=$(git rev-parse --path-format=absolute --git-common-dir)
+unset $(git rev-parse --local-env-vars)
+while IFS= read -r commit; do
+	echo "pre-push: building gopamin on this Mac at $commit, which no GitHub job does"
+	git clone --quiet --shared --no-checkout "$objects" "$scratch/$commit"
+	git -C "$scratch/$commit" checkout --quiet --detach "$commit"
+	sh "$scratch/$commit/scripts/check-build.sh" </dev/null || {
+		echo "pre-push: $commit fails on this Mac, so nothing was pushed"
+		exit 1
+	}
+done <"$scratch/commits"
