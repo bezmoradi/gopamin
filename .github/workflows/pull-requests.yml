@@ -2,13 +2,17 @@ name: Pull requests
 
 on:
   pull_request:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+    types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 permissions: {}
 
 concurrency:
   group: pull-requests-${{ github.event.pull_request.number }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   linked-issue:
@@ -36,3 +40,28 @@ jobs:
           fi
           echo "Linked issues:"
           echo "$issues"
+
+  breaking-label:
+    name: Breaking label
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    steps:
+      - name: Require exactly one of breaking and not-breaking
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -u
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" > "$RUNNER_TEMP/labels.json"
+          found=$(jq -r '[.[].name | select(IN("breaking", "not-breaking"))] | join(" ")' "$RUNNER_TEMP/labels.json")
+          if [ "$found" = breaking ] || [ "$found" = not-breaking ]; then
+            echo "Labelled $found."
+          elif [ -z "$found" ] && [ "$AUTHOR" = 'dependabot[bot]' ]; then
+            echo "Dependabot's pull requests count as not-breaking unless they are labelled breaking."
+          else
+            echo "::error title=Breaking or not::Give this pull request exactly one of two labels: breaking, if after updating, a user must act on a changed flag, default or generated file, or not-breaking. Labelling it runs this check again."
+            exit 1
+          fi
