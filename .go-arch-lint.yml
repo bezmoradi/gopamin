@@ -1,0 +1,30 @@
+version: 3
+workdir: .
+
+allow:
+  depOnAnyVendor: false
+  deepScan: false
+
+vendors:
+  cobra: { in: github.com/spf13/cobra }
+  color: { in: github.com/fatih/color }
+
+components:
+  main: { in: . }
+  commands: { in: internal/commands }
+  nocomments: { in: internal/nocomments }
+  project: { in: internal/project }
+  scaffolder: { in: internal/scaffolder }
+  templates: { in: internal/templates }
+
+deps:
+  main:
+    mayDependOn: [commands]
+  commands:
+    mayDependOn: [scaffolder]
+    canUse: [cobra]
+  nocomments:
+    mayDependOn: [templates]
+  scaffolder:
+    mayDependOn: [project, templates]
+    canUse: [color]

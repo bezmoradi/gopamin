@@ -23,6 +23,7 @@ var (
 	jsonSyntax    = syntax{line: []string{"//", "#"}, block: [2]string{"/*", "*/"}, quotes: []quote{{`"`, true}}}
 	protoSyntax   = syntax{line: []string{"//"}, block: [2]string{"/*", "*/"}, quotes: []quote{{`"`, true}, {"'", true}}}
 	sqlSyntax     = syntax{line: []string{"--", "#"}, block: [2]string{"/*", "*/"}, quotes: []quote{{"'", false}, {`"`, false}, {"`", false}}}
+	tomlSyntax    = syntax{line: []string{"#"}, quotes: []quote{{`"""`, true}, {"'''", false}, {`"`, true}, {"'", false}}}
 )
 
 func scanCSS(src string) []finding     { return cssSyntax.scan(src) }
@@ -30,6 +31,7 @@ func scanGraphQL(src string) []finding { return graphQLSyntax.scan(src) }
 func scanJSON(src string) []finding    { return jsonSyntax.scan(src) }
 func scanProto(src string) []finding   { return protoSyntax.scan(src) }
 func scanSQL(src string) []finding     { return sqlSyntax.scan(src) }
+func scanTOML(src string) []finding    { return tomlSyntax.scan(src) }
 
 func (s syntax) scan(src string) []finding {
 	var findings []finding
