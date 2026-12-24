@@ -83,6 +83,9 @@ jobs:
       - name: No comments
         if: ${{ !cancelled() }}
         run: go run ./internal/nocomments
+      - name: Required checks
+        if: ${{ !cancelled() }}
+        run: go run ./scripts/checkrequired
       - name: Generated CI
         if: ${{ !cancelled() }}
         run: sh scripts/lint.sh generated-ci
