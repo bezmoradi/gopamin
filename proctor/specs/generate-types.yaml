@@ -696,6 +696,7 @@ scenarios:
               - ".dockerignore"
               - ".env"
               - ".env.example"
+              - ".github/dependabot.yml"
               - ".github/workflows/ci.yml"
               - ".gitignore"
               - ".go-arch-lint.yml"

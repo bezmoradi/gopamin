@@ -46,6 +46,7 @@ var registry = map[string]entry{
 	"arch-lint":                  {"common/files/arch-lint.tmpl", ".go-arch-lint.yml"},
 	"golangci":                   {"common/files/golangci.tmpl", ".golangci.yml"},
 	"github-ci":                  {"common/files/github-ci.tmpl", ".github/workflows/ci.yml"},
+	"dependabot":                 {"common/files/dependabot.tmpl", ".github/dependabot.yml"},
 	"gitlab-ci":                  {"common/files/gitlab-ci.tmpl", ".gitlab-ci.yml"},
 	"health-handler":             {"common/files/internal/adapters/handlers/health/health.tmpl", "internal/adapters/handlers/health/health.go"},
 	"middleware":                 {"common/files/internal/adapters/handlers/middleware/middleware.tmpl", "internal/adapters/handlers/middleware/middleware.go"},

@@ -1,6 +1,6 @@
 scenarios:
   - id: gen-050
-    name: "a project with -c github holds .github/workflows/ci.yml and no .gitlab-ci.yml: a workflow on pushes to main and pull requests that cancels only a pull request's outdated run, whose one read-only job, with a time limit, checks out and sets up Go with actions pinned to a commit, then builds and runs make check"
+    name: "a project with -c github holds .github/workflows/ci.yml and no .gitlab-ci.yml: a workflow on pushes to main and pull requests that cancels only a pull request's outdated run, whose one read-only job, with a time limit, checks out and sets up Go with actions pinned to a commit, then builds and runs make check, and a .github/dependabot.yml that updates the actions and the Go modules weekly, each in one group, once a version is seven days old"
     steps:
       - id: generate
         do: cli.run
@@ -24,6 +24,7 @@ scenarios:
             $.stdout_json.git: true
           present:
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           absent:
             - "$.stdout_json.files['.gitlab-ci.yml']"
       - id: workflow
@@ -52,6 +53,17 @@ scenarios:
           matches:
             $.stdout_json.jobs.verify.steps[0].uses: "actions/checkout@[0-9a-f]{40}"
             $.stdout_json.jobs.verify.steps[1].uses: "actions/setup-go@[0-9a-f]{40}"
+      - id: updates
+        do: cli.run
+        with: { command: generate-yaml, args: ["ci-github-${run.id}", ".github/dependabot.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json:
+              version: 2
+              updates:
+                - { package-ecosystem: github-actions, directory: "/", schedule: { interval: weekly }, cooldown: { default-days: 7 }, groups: { actions: { patterns: ["*"] } } }
+                - { package-ecosystem: gomod, directory: "/", schedule: { interval: weekly }, cooldown: { default-days: 7 }, groups: { go-modules: { patterns: ["*"] } } }
     cleanup:
       - id: remove
         do: cli.run
@@ -86,6 +98,7 @@ scenarios:
             - "$.stdout_json.files['.gitlab-ci.yml']"
           absent:
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
       - id: pipeline
         do: cli.run
         with: { command: generate-yaml, args: ["ci-gitlab-${run.id}", ".gitlab-ci.yml"] }

@@ -106,7 +106,7 @@ wrote but leaves the folder and its .git.`)
  - dynamodb`)
 
 	newCmd.Flags().StringVarP(&ci, "ci", "c", "", `Optional CI pipeline to generate. Available values are:
- - github (.github/workflows/ci.yml)
+ - github (.github/workflows/ci.yml, and .github/dependabot.yml for weekly updates)
  - gitlab (.gitlab-ci.yml)
 The pipeline runs "go build ./..." and "make check".`)
 

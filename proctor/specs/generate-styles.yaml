@@ -423,6 +423,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/repositories/postgres/repository.go']"
             - "$.stdout_json.files['internal/adapters/brokers/kafka/kafka.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           contains:
             $.stdout_text:
               - '"cmd/grpc-all-${run.id}/hashpassword/main.go":"file"'
