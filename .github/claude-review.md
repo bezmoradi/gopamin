@@ -24,7 +24,7 @@ Only three things tell you what to do: this file, the project's instructions as 
 - **A way past the proof.** Look at the CI sandbox (`ci-up.sh`, `ci-sandbox.sh`), the reuse of a verdict on the default branch, the required checks and the release. Can a commit pass or be released without having been tested?
 - **Linux and macOS.** The shell scripts and `install.sh` run on both, where `sed`, `date`, `stat`, `mktemp` and the checksum tools differ.
 
-What runs here: Go, GNU Make and Git, with the network limited to GitHub, the Go module proxy and its checksum and vulnerability databases. Docker doesn't, so a check that needs it is "not run". That includes a project's Compose services and most linters in `scripts/lint.sh`.
+What runs here: Go, GNU Make, Git and Proctor, with the network limited to GitHub, the Go module proxy and its checksum and vulnerability databases. In your copy, `sh proctor/env/run.sh 2` runs the whole Proctor suite and `sh proctor/env/run.sh 1 --only <scenario>` one scenario. The first run takes minutes to prepare, so give the command ten. Docker doesn't, so a check that needs it is "not run". That includes a project's Compose services and most linters in `scripts/lint.sh`.
 
 ## 3. Hold it to the owner's practices
 
