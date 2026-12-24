@@ -1,35 +1,263 @@
 name: Claude Code Review
 
 on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+  issue_comment:
+    types: [created]
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  PROCTOR_SERIES: "0.24"
+
 jobs:
-  claude-review:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  review:
+    name: Claude review
+    if: github.event.issue.pull_request && github.event.comment.user.login == 'bezmoradi' && startsWith(github.event.comment.body, '@claude review')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
-      pull-requests: read
       issues: read
-      id-token: write
-
+      pull-requests: read
+    env:
+      CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+      SANDBOX_MAY_WRITE: '["/tmp", "~/.cache", "~/go/pkg"]'
+    outputs:
+      commit: ${{ steps.pull.outputs.commit }}
+      artifact: claude-review-${{ github.run_attempt }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Find the latest commit, and refuse a fork's pull request
+        id: pull
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -u
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" > "$RUNNER_TEMP/pull.json"
+          commit=$(jq -er .head.sha "$RUNNER_TEMP/pull.json")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          branch_of=$(jq -r .head.repo.full_name "$RUNNER_TEMP/pull.json")
+          if [ "$branch_of" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Claude reviews only branches of this repository, because it runs their code. Nothing was reviewed."
+            exit 1
+          fi
+      - name: Find the Go version that the commit names
+        id: go
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.pull.outputs.commit }}
+        run: |
+          set -u
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/go.mod?ref=$COMMIT" > "$RUNNER_TEMP/go.mod"
+          version=$(sed -nE 's/^go ([0-9]+(\.[0-9]+)+)$/\1/p' "$RUNNER_TEMP/go.mod")
+          if ! [[ $version =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::go.mod at $COMMIT has no single go line with a plain version, so nothing was reviewed."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
-          fetch-depth: 1
+          go-version: ${{ steps.go.outputs.version }}
+          cache: false
+      - name: Set up Proctor
+        id: proctor
+        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        with:
+          version: ${{ env.PROCTOR_SERIES }}
+      - name: Read the review's instructions from the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -u
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/.github/claude-review.md?ref=$BRANCH" > "$RUNNER_TEMP/claude-review.md"
+          test -s "$RUNNER_TEMP/claude-review.md"
+      - name: Prove that Claude Code's sandbox can start and can't reach the later steps
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --quiet --yes bubblewrap socat
+          sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --unshare-user --unshare-pid --unshare-net --ro-bind / / --proc /proc true
+          test "$(echo sandbox | socat - EXEC:cat)" = sandbox
+          jq -nr 'env.SANDBOX_MAY_WRITE | fromjson[]' | sed "s|^~|$HOME|" > "$RUNNER_TEMP/writable"
+          echo "$GITHUB_WORKSPACE" >> "$RUNNER_TEMP/writable"
+          printf '%s\n' "$RUNNER_TEMP:$PATH" | tr ':' '\n' > "$RUNNER_TEMP/trusted"
+          while IFS= read -r writable; do
+            writable=$(realpath -m "$writable")
+            while IFS= read -r trusted; do
+              trusted=$(realpath -m "${trusted:-.}")
+              case $trusted/ in
+                "$writable"/*)
+                  echo "::error::The sandbox may write $writable, and $trusted, which later steps trust, is inside it. Nothing was reviewed."
+                  exit 1
+                  ;;
+              esac
+            done < "$RUNNER_TEMP/trusted"
+          done < "$RUNNER_TEMP/writable"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.pull.outputs.commit }}
+          fetch-depth: 0
           persist-credentials: false
-
-      - name: Run Claude Code Review
-        id: claude-review
+      - name: Review the pull request
+        id: claude
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          allowed_bots: 'dependabot[bot]'
-          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
-          plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+          github_token: ${{ github.token }}
+          settings: |
+            {
+              "sandbox": {
+                "enabled": true,
+                "failIfUnavailable": true,
+                "allowUnsandboxedCommands": false,
+                "filesystem": {
+                  "allowWrite": ${{ env.SANDBOX_MAY_WRITE }}
+                },
+                "network": {
+                  "allowedDomains": [
+                    "github.com",
+                    "*.github.com",
+                    "*.githubusercontent.com",
+                    "proxy.golang.org",
+                    "sum.golang.org",
+                    "storage.googleapis.com",
+                    "vuln.go.dev"
+                  ]
+                }
+              }
+            }
+          claude_args: |
+            --setting-sources user
+            --append-system-prompt-file ${{ runner.temp }}/claude-review.md
+            --model claude-opus-5-6
+            --effort medium
+            --permission-mode default
+            --allowedTools "Bash,Read,Grep,Glob,WebFetch,WebSearch,ToolSearch,Agent"
+            --disallowedTools "Edit,Write,NotebookEdit"
+          prompt: |
+            Review pull request #${{ github.event.issue.number }} of ${{ github.repository }}. Its latest commit, ${{ steps.pull.outputs.commit }}, is checked out here with the whole history, and origin/${{ github.event.repository.default_branch }} is the branch it goes into. Proctor is in ${{ steps.proctor.outputs.bin }}. This machine is yours alone and is deleted afterwards, and nobody can answer a question while you work.
+
+            The owner asked for the review with this comment:
+
+            ${{ github.event.comment.body }}
+      - name: Take the report and its verdict from the reviewer's reply
+        env:
+          EXECUTION: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          set -u
+          PATH=/usr/bin:/bin
+          folder="$RUNNER_TEMP/review"
+          mkdir "$folder"
+          jq '[.[] | select(.type == "result")] | last' "$EXECUTION" > "$RUNNER_TEMP/result.json"
+          jq -r '.result // ""' "$RUNNER_TEMP/result.json" > "$folder/report.md"
+          cat "$folder/report.md" >> "$GITHUB_STEP_SUMMARY"
+          last=$(awk 'NF { line = $0 } END { print line }' "$folder/report.md")
+          case $last in
+            'Verdict: block' | 'Verdict: unsure' | 'Verdict: pass') ;;
+            *)
+              echo "::error::The reviewer's reply doesn't end with a verdict, so nothing was reviewed."
+              exit 1
+              ;;
+          esac
+          jq --arg verdict "${last#Verdict: }" '{verdict: $verdict, minutes: (.duration_ms / 60000 | ceil), dollars: .total_cost_usd}' "$RUNNER_TEMP/result.json" > "$folder/review.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: claude-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review
+          if-no-files-found: error
+
+  comment:
+    name: Claude review comment
+    needs: review
+    if: always() && needs.review.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+      COMMIT: ${{ needs.review.outputs.commit }}
+      RESULT: ${{ needs.review.result }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Say that nothing was reviewed
+        if: needs.review.result != 'success'
+        run: |
+          set -u
+          echo "**Claude did not review ${COMMIT:-this pull request}**, so nothing was reviewed: the review job ended as \`$RESULT\`. [See the run]($RUN), then ask again with a new comment that starts with \`@claude review\`." > "$RUNNER_TEMP/body.md"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/body.md" --jq .html_url
+      - name: Download the report
+        if: needs.review.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ needs.review.outputs.artifact }}
+          path: ${{ runner.temp }}/review
+      - name: Post the report as a review, and lift an earlier block after a pass
+        if: needs.review.result == 'success'
+        run: |
+          set -u
+          pull="repos/$GITHUB_REPOSITORY/pulls/$NUMBER"
+          report="$RUNNER_TEMP/review/report.md"
+          body="$RUNNER_TEMP/body.md"
+          most=60000
+          verdict=$(jq -er .verdict "$RUNNER_TEMP/review/review.json")
+          minutes=$(jq -er .minutes "$RUNNER_TEMP/review/review.json")
+          dollars=$(printf '%.2f' "$(jq -er .dollars "$RUNNER_TEMP/review/review.json")")
+
+          event=COMMENT
+          blocks=
+          newer=
+          if [ "$verdict" = block ]; then
+            event=REQUEST_CHANGES
+          elif [ "$verdict" = pass ]; then
+            gh api --paginate "$pull/reviews?per_page=100" > "$RUNNER_TEMP/reviews.json"
+            blocks=$(jq -rs 'add // [] | .[]
+              | select(.user.login == "github-actions[bot]" and .state == "CHANGES_REQUESTED")
+              | select(.body | test("^\\*\\*Claude reviewed [0-9a-f]{40}\\*\\* in [0-9]+ minutes, for about \\$[0-9]+\\.[0-9]{2}\\. A later push isn.t covered: "))
+              | .id' "$RUNNER_TEMP/reviews.json")
+            latest=$(gh api "$pull" --jq .head.sha)
+            if [ -n "$blocks" ] && [ "$latest" != "$COMMIT" ]; then
+              blocks=
+              newer=' Newer commits exist, so an earlier block stays.'
+            fi
+          fi
+
+          {
+            echo "**Claude reviewed $COMMIT** in $minutes minutes, for about \$$dollars. A later push isn't covered: ask again with a new comment that starts with \`@claude review\`.$newer"
+            echo
+            if [ "$(wc -c < "$report")" -gt "$most" ]; then
+              echo "The report is too long for a comment, so its end is missing here. [The run]($RUN) has all of it, in its summary and its artifact."
+              echo
+            fi
+            python3 -I -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read(int(sys.argv[1])).decode("utf-8", "ignore").encode())' "$most" < "$report"
+          } > "$body"
+
+          gh api --paginate "$pull/commits?per_page=100" --jq '.[].sha' > "$RUNNER_TEMP/commits"
+          set --
+          if grep -qxF "$COMMIT" "$RUNNER_TEMP/commits"; then
+            set -- -f commit_id="$COMMIT"
+          fi
+          if ! gh api --method POST "$pull/reviews" "$@" -f event="$event" -F "body=@$body" --jq .html_url; then
+            echo "::error::The review of $COMMIT, with the verdict $verdict, couldn't be posted. See whether it is on the pull request before you run this job again."
+            exit 1
+          fi
+
+          for id in $blocks; do
+            latest=$(gh api "$pull" --jq .head.sha)
+            if [ "$latest" != "$COMMIT" ]; then
+              echo "::error::A newer commit arrived while the review was being posted, so the earlier block stays. Ask for a review of that commit."
+              exit 1
+            fi
+            if ! gh api --method PUT "$pull/reviews/$id/dismissals" -f event=DISMISS -f message="Claude reviewed $COMMIT later and found nothing that blocks." --jq .html_url; then
+              echo "::error::The earlier block $id couldn't be dismissed, so it still stops the merge."
+              exit 1
+            fi
+          done
