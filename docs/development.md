@@ -87,7 +87,7 @@ Nothing else starts it: no push, no label, no edited comment, no comment on an i
 
 Without a review nothing is blocked: a pull request that never had one can merge.
 
-The workflow is `.github/workflows/claude-code-review.yml`, and what Claude looks for is in `.github/claude-review.md`. Both are read from `main`, so a change to them works only once it is there. Claude runs the branch's code in Claude Code's sandbox, with a token that can only read. In that job, check out the code last, let the sandbox write only under `/tmp`, keep `RUNNER_TEMP` and every folder on `PATH` out of `/tmp`, and save no cache. The `denyWrite` list has to stay: with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, which keeps tokens out of the commands' environment, `allowWrite` alone didn't keep a command out of `RUNNER_TEMP`.
+The workflow is `.github/workflows/claude-code-review.yml`, and what Claude looks for is in `.github/claude-review.md`. Both are read from `main`, so a change to them works only once it is there. Claude runs the branch's code in Claude Code's sandbox, with a token that can only read. That job saves and restores no cache.
 
 ## The zizmor exception
 
