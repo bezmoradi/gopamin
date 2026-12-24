@@ -3,6 +3,7 @@ set -euo pipefail
 
 usage() {
 	echo "usage: scripts/check-patch-release.sh OWNER/REPO TAG" >&2
+	echo "  TAG is vX.Y.Z or vX.Y.Z-PRERELEASE, and no number in it starts with an extra zero" >&2
 	echo "  fails when TAG is a patch release (vX.Y.Z, Z above 0) and a commit since vX.Y.0 came from a pull request labelled breaking or with neither label; needs a clone with the whole history and its tags, gh and GH_TOKEN" >&2
 	exit 2
 }
@@ -10,9 +11,10 @@ usage() {
 [ $# -eq 2 ] || usage
 repo=$1
 tag=$2
-[[ $tag =~ ^v([0-9]+\.[0-9]+)\.([0-9]+)(-[0-9A-Za-z.-]+)?$ ]] || usage
-first=v${BASH_REMATCH[1]}.0
-if [[ ${BASH_REMATCH[2]} =~ ^0+$ ]]; then
+number='(0|[1-9][0-9]*)'
+[[ $tag =~ ^v$number\.$number\.$number(-[0-9A-Za-z.-]+)?$ ]] || usage
+first=v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.0
+if [ "${BASH_REMATCH[3]}" = 0 ]; then
 	echo "$tag isn't a patch release, so it may hold breaking changes."
 	exit 0
 fi
