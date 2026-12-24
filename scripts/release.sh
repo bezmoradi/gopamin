@@ -15,7 +15,7 @@ out=${2:-dist}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-declared=$(sed -n 's/^const VERSION = "v\([^"]*\)"$/\1/p' internal/commands/constants.go)
+declared=$(sh scripts/version.sh)
 if [ "$declared" != "$version" ]; then
 	echo "release: internal/commands/constants.go declares VERSION v$declared, not v$version; bump it first" >&2
 	exit 1

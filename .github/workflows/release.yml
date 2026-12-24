@@ -1,4 +1,4 @@
-name: release
+name: Release
 
 on:
   push:
@@ -10,66 +10,31 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  proctor:
-    name: Proctor passed on this commit
+  checks:
+    name: CI and Proctor passed on this commit
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     permissions:
       actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Wait for the Proctor run that main's push of this commit started, and require its verdict to have passed
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERDICT: Proctor verdict
-        run: |
-          set -euo pipefail
-          start=$(date +%s)
-          while :; do
-            waited=$(( $(date +%s) - start ))
-            gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/proctor.yml/runs" \
-              -f head_sha="$GITHUB_SHA" -f event=push -f branch=main -f per_page=100 > "$RUNNER_TEMP/runs.json"
-            run=$(jq -c --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '[.workflow_runs[]
-              | select(.head_sha == $sha and .event == "push" and .head_branch == "main" and .head_repository.full_name == $repo)]
-              | max_by(.run_number) // empty' "$RUNNER_TEMP/runs.json")
-            if [ -z "$run" ]; then
-              if [ "$waited" -ge 600 ]; then
-                echo "::error::No Proctor run on main's push of $GITHUB_SHA. Tag a commit whose push to main ran Proctor (.github/workflows/proctor.yml) and passed."
-                exit 1
-              fi
-              echo "No Proctor run for $GITHUB_SHA on main yet; waiting."
-              sleep 30
-              continue
-            fi
-            id=$(printf '%s' "$run" | jq -r '.id')
-            url=$(printf '%s' "$run" | jq -r '.html_url')
-            status=$(printf '%s' "$run" | jq -r '.status')
-            conclusion=$(printf '%s' "$run" | jq -r '.conclusion // ""')
-            if [ "$status" != completed ]; then
-              if [ "$waited" -ge 5400 ]; then
-                echo "::error::Proctor's run $url for $GITHUB_SHA is still $status after $((waited / 60)) minutes; re-run this release once it has passed."
-                exit 1
-              fi
-              echo "Proctor's run $url for $GITHUB_SHA is $status; waiting."
-              sleep 60
-              continue
-            fi
-            break
-          done
-          if [ "$conclusion" != success ]; then
-            echo "::error::Proctor's run $url for $GITHUB_SHA concluded '$conclusion', not success, so this commit isn't released."
-            exit 1
-          fi
-          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -f filter=latest -f per_page=100 > "$RUNNER_TEMP/jobs.json"
-          verdict=$(jq -r --arg name "$VERDICT" '[.jobs[] | select(.name == $name)] | if length == 1 then .[0].conclusion // "" else "missing" end' "$RUNNER_TEMP/jobs.json")
-          if [ "$verdict" != success ]; then
-            echo "::error::The $VERDICT job of Proctor's run $url for $GITHUB_SHA is '$verdict', not success, so this commit isn't released."
-            exit 1
-          fi
-          echo "Proctor's run $url for $GITHUB_SHA passed, its $VERDICT job included."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: CI passed on main's push of this commit
+        run: scripts/require-ci.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" ci.yml
+      - name: Proctor passed on it too, its verdict included
+        run: scripts/require-ci.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA" proctor.yml verdict
 
   build:
-    needs: proctor
+    needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -102,12 +67,12 @@ jobs:
             echo "::error::$GITHUB_SHA isn't on main; tag a commit on main."
             exit 1
           fi
-          declared=$(sed -n 's/^const VERSION = "\(v[^"]*\)"$/\1/p' internal/commands/constants.go)
-          if [ "$declared" != "$TAG" ]; then
-            echo "::error::internal/commands/constants.go declares VERSION '$declared', not $TAG; bump VERSION on main and tag that commit."
+          version=$(sh scripts/version.sh)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::internal/commands/constants.go declares VERSION v$version, not $TAG; bump VERSION on main and tag that commit."
             exit 1
           fi
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go.mod
@@ -116,44 +81,10 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: scripts/release.sh "$VERSION" "$RUNNER_TEMP/dist"
-      - name: Check the archives
+      - name: Check the archives and install.sh
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          dist="$RUNNER_TEMP/dist"
-          (cd "$dist" && sha256sum --strict -c SHA256SUMS)
-          for target in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-            name="gopamin-$VERSION-$target"
-            grep -qx "[0-9a-f]\{64\}  $name.tar.gz" "$dist/SHA256SUMS"
-            check="$RUNNER_TEMP/check/$name"
-            mkdir -p "$check"
-            tar -xzf "$dist/$name.tar.gz" -C "$check" --no-same-owner
-            (cd "$check/$name" && sha256sum --strict -c SHA256SUMS && test -x gopamin && test -f LICENSE && test -f NOTICES.txt)
-          done
-          got=$("$RUNNER_TEMP/check/gopamin-$VERSION-linux-amd64/gopamin-$VERSION-linux-amd64/gopamin" version)
-          if [ "$got" != "Gopamin CLI Version: v$VERSION" ]; then
-            echo "::error::The linux/amd64 gopamin reports '$got', not version v$VERSION."
-            exit 1
-          fi
-      - name: Check install.sh
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          dist="$RUNNER_TEMP/dist"
-          install="$dist/install.sh"
-          grep -qx "[0-9a-f]\{64\}  install.sh" "$dist/SHA256SUMS"
-          if grep -q '@[A-Z0-9_]*@' "$install" || ! sh -n "$install" || [ "$(grep -cxF "version='$VERSION'" "$install")" != 1 ]; then
-            echo "::error::install.sh still holds a placeholder, doesn't parse, or doesn't carry version $VERSION."
-            exit 1
-          fi
-          for target in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64; do
-            sum=$(awk -v n="gopamin-$VERSION-$target.tar.gz" 'NF == 2 && $2 == n { print $1 }' "$dist/SHA256SUMS")
-            key=$(printf '%s' "$target" | tr - _)
-            if ! printf '%s\n' "$sum" | grep -Eqx '[0-9a-f]{64}' || [ "$(grep -cxF "sha256_$key='$sum'" "$install")" != 1 ]; then
-              echo "::error::install.sh doesn't carry the SHA256SUMS checksum of gopamin-$VERSION-$target.tar.gz."
-              exit 1
-            fi
-          done
+        run: scripts/check-release.sh "$VERSION" "$RUNNER_TEMP/dist"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dist
