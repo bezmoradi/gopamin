@@ -60,7 +60,8 @@ cross)
 	;;
 vulnerabilities)
 	attempt govulncheck go run "golang.org/x/vuln/cmd/govulncheck@$govulncheck" ./...
-	finish "govulncheck found nothing that gopamin reaches"
+	attempt "generated projects" sh scripts/check-generated.sh vulnerabilities "$govulncheck"
+	finish "govulncheck found nothing that gopamin or a generated project reaches"
 	;;
 *)
 	echo "usage: scripts/check-go.sh modules|cross|vulnerabilities" >&2

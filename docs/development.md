@@ -23,7 +23,7 @@ It runs every check that a machine can, with the same scripts as CI, and goes on
 | One static check | `sh scripts/lint.sh NAME`; without a name it lists them |
 | Build, vet, gofmt, `go mod tidy` and `go fix` | `sh scripts/check-go.sh modules` |
 | Builds for every release platform | `sh scripts/check-go.sh cross` |
-| Known vulnerabilities | `sh scripts/check-go.sh vulnerabilities` |
+| Known vulnerabilities, also in the eight generated projects | `sh scripts/check-go.sh vulnerabilities` |
 | Imports between packages | `sh scripts/check-arch.sh` |
 | Eight generated projects, each with `make check` | `sh scripts/check-generated.sh` |
 | Release archives | `sh scripts/rehearse-release.sh` |

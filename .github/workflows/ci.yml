@@ -176,7 +176,7 @@ jobs:
   vulnerabilities:
     name: Vulnerabilities
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -186,7 +186,7 @@ jobs:
       - *setup-go
       - *use-main-cache
       - *keep-main-cache
-      - name: Look for known vulnerabilities that gopamin reaches
+      - name: Look for known vulnerabilities that gopamin and the projects it creates reach
         run: sh scripts/check-go.sh vulnerabilities
 
   generated-projects:
