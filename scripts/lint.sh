@@ -137,7 +137,7 @@ go)
 links)
 	list_files '*.md'
 	xargs -0 sh -c 'for page; do printf "/src/%s\0" "$page"; done' sh <"$scratch/files" >"$scratch/pages"
-	xargs -0 docker run --rm --network none --volume "$root:/src:ro" --workdir / "$lychee" --offline --include-fragments --no-progress <"$scratch/pages"
+	xargs -0 docker run --rm --network none --volume "$root:/src:ro" --workdir / "$lychee" --config /dev/null --offline --include-fragments --no-progress <"$scratch/pages"
 	;;
 markdown)
 	lint_markdown
