@@ -1,6 +1,6 @@
 #!/bin/sh
 cd "$(dirname -- "$0")/.." || exit 2
-export GOPAMIN_NO_UPDATE_CHECK=1
+export GOPAMIN_NO_UPDATE_CHECK=1 GOWORK=off
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/check-generated.XXXXXX") || exit 2
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -23,7 +23,7 @@ generate_and_check() {
 		cat "$scratch/$name.log"
 		return 1
 	}
-	make -C "$scratch/$name" --no-print-directory check
+	sh scripts/check-covered.sh "$scratch/$name" && make -C "$scratch/$name" --no-print-directory check
 }
 
 count=0

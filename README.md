@@ -52,7 +52,7 @@ make dev          # start PostgreSQL in Docker, create the tables and run the ap
 More combinations:
 
 | Command | What it creates |
-|---------|-----------------|
+| --- | --- |
 | `gopamin new -n app -t hello-world` | A plain `main.go` that logs one line |
 | `gopamin new -n app -t api` | A REST API with an in-memory store |
 | `gopamin new -n app -t api -b kafka -d postgres` | A REST API that stores each write in PostgreSQL and publishes and consumes events through Kafka |

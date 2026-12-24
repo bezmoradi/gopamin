@@ -62,7 +62,7 @@ lint_go() {
 	failed=
 	for os in linux darwin; do
 		echo "lint: golangci-lint $version for $os"
-		GOOS=$os CGO_ENABLED=0 GOWORK=off "$scratch/golangci-lint" run ./... || failed="$failed $os"
+		GOOS=$os CGO_ENABLED=0 GOWORK=off "$scratch/golangci-lint" run --config .golangci.yml ./... || failed="$failed $os"
 	done
 	[ -z "$failed" ] || stop "golangci-lint failed for:$failed"
 }
@@ -72,8 +72,8 @@ lint_generated_ci() {
 	(cd "$scratch" && GOPAMIN_NO_UPDATE_CHECK=1 ./gopamin new -n generated -t hello-world -c github) || stop "can't generate a project with -c github" 2
 	chmod -R a+rX "$scratch"
 	failed=
-	in_container "$scratch/generated" "$actionlint" || failed="$failed actionlint"
-	in_container "$scratch/generated" "$zizmor" --offline --strict-collection --no-progress --color never .github || failed="$failed zizmor"
+	in_container "$scratch/generated" "$actionlint" -config-file /dev/null || failed="$failed actionlint"
+	in_container "$scratch/generated" "$zizmor" --no-config --offline --strict-collection --no-progress --color never .github || failed="$failed zizmor"
 	[ -z "$failed" ] || stop "the workflow that gopamin new -c github writes failed:$failed"
 }
 
@@ -86,7 +86,13 @@ lint_secrets() {
 			dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709 \
 			b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5) || stop "no gitleaks is pinned for $(uname -sm)" 2
 	download "https://github.com/gitleaks/gitleaks/releases/download/v$gitleaks/gitleaks_${gitleaks}_$asset.tar.gz" "$sum" gitleaks
-	"$scratch/gitleaks" git --config .gitleaks.toml --log-opts="--full-history HEAD" --ignore-gitleaks-allow --redact --no-banner --verbose .
+	range="--full-history --text -m --diff-filter=d HEAD"
+	git log -p $range >"$scratch/commits" || stop "git can't read the history" 2
+	"$scratch/gitleaks" git --config .gitleaks.toml --gitleaks-ignore-path "$scratch/no-ignore-file" --log-opts="$range" --ignore-gitleaks-allow --redact --no-banner --no-color --verbose "$(git rev-parse --absolute-git-dir)" >"$scratch/leaks" 2>&1
+	result=$?
+	cat "$scratch/leaks"
+	[ "$result" -eq 0 ] || stop "gitleaks found a secret or couldn't run"
+	grep -q '[1-9][0-9]* commits scanned' "$scratch/leaks" || stop "gitleaks scanned no commit" 2
 }
 
 lint_spelling() {
@@ -98,7 +104,16 @@ lint_spelling() {
 			90724dd2905cb1ce033343c71ed60e52fe898674f882803e3110cd228e09e1c5) || stop "no typos is pinned for $(uname -sm)" 2
 	download "https://github.com/crate-ci/typos/releases/download/v$typos/typos-v$typos-$asset.tar.gz" "$sum" ./typos
 	list_files
-	xargs -0 "$scratch/typos" --config .typos.toml --force-exclude <"$scratch/files"
+	xargs -0 "$scratch/typos" --isolated --config .typos.toml --force-exclude <"$scratch/files"
+}
+
+lint_markdown() {
+	list_files '*.md'
+	mkdir "$scratch/pages" &&
+		tar -cf "$scratch/pages.tar" --null -T "$scratch/files" .markdownlint-cli2.jsonc &&
+		tar -xf "$scratch/pages.tar" -C "$scratch/pages" &&
+		chmod -R a+rX "$scratch" || stop "can't copy the pages" 2
+	xargs -0 docker run --rm --network none --volume "$scratch/pages:/src:ro" --workdir /src "$markdownlint" <"$scratch/files"
 }
 
 lint_tests() {
@@ -111,7 +126,7 @@ lint_tests() {
 
 case ${1:-} in
 actionlint)
-	in_container "$root" "$actionlint"
+	in_container "$root" "$actionlint" -config-file /dev/null
 	;;
 generated-ci)
 	lint_generated_ci
@@ -121,18 +136,18 @@ go)
 	;;
 links)
 	list_files '*.md'
-	on_files "$lychee" --offline --include-fragments --no-progress
+	xargs -0 sh -c 'for page; do printf "/src/%s\0" "$page"; done' sh <"$scratch/files" >"$scratch/pages"
+	xargs -0 docker run --rm --network none --volume "$root:/src:ro" --workdir / "$lychee" --offline --include-fragments --no-progress <"$scratch/pages"
 	;;
 markdown)
-	list_files '*.md'
-	on_files "$markdownlint"
+	lint_markdown
 	;;
 secrets)
 	lint_secrets
 	;;
 shell)
 	list_files '*.sh' '.githooks/*'
-	on_files "$shellcheck" -x -P SCRIPTDIR -S warning
+	on_files "$shellcheck" --norc -x -P SCRIPTDIR -S warning
 	;;
 spelling)
 	lint_spelling
@@ -141,7 +156,7 @@ tests)
 	lint_tests
 	;;
 zizmor)
-	docker run --rm --env GH_TOKEN --volume "$root:/src:ro" --workdir /src "$zizmor" --strict-collection --no-progress --color never .github
+	docker run --rm --env GH_TOKEN --volume "$root:/src:ro" --workdir /src "$zizmor" --config .github/zizmor.yml --strict-collection --no-progress --color never .github
 	;;
 *)
 	stop "usage: scripts/lint.sh actionlint|generated-ci|go|links|markdown|secrets|shell|spelling|tests|zizmor" 2

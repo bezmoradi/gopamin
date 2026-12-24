@@ -1,6 +1,6 @@
 #!/bin/sh
 cd "$(dirname -- "$0")/.." || exit 2
-export GOWORK=off
+export GOWORK=off GOFLAGS=-mod=readonly
 version=$(sh scripts/pinned-tool.sh GO_ARCH_LINT_VERSION) || exit 2
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/check-arch.XXXXXX") || exit 2
 trap 'rm -rf "$scratch"' EXIT

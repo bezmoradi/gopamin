@@ -7,7 +7,7 @@ trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
 awk '$2 !~ /^0+$/ { print $2 }' | sort -u >"$scratch/commits"
 objects=$(git rev-parse --path-format=absolute --git-common-dir)
-unset $(git rev-parse --local-env-vars)
+for name in $(git rev-parse --local-env-vars); do unset "$name"; done
 while IFS= read -r commit; do
 	echo "pre-push: building gopamin on this Mac at $commit, which no GitHub job does"
 	git clone --quiet --shared --no-checkout "$objects" "$scratch/$commit"

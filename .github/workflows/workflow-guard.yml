@@ -32,7 +32,7 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           OPENED: ${{ github.event.pull_request.created_at }}
           OWNER: bezmoradi
-          GUARDED: '^(\.github/|\.githooks/|scripts/|proctor/|\.golangci\.|\.go-arch-lint\.|\.gitleaks|\.typos\.|\.markdownlint|(.*/)?(\.gitattributes|\.shellcheckrc)$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)'
+          GUARDED: '^(\.github/|\.githooks/|scripts/|proctor/|internal/nocomments/|internal/templates/common/files/(makefile|golangci|arch-lint)\.tmpl$|\.golangci\.|\.go-arch-lint\.|\.typos\.|\.gitleaks|(.*/)?(\.gitattributes|\.gitleaksignore|\.lycheeignore|\.shellcheckrc|\.markdownlint[^/]*)$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)'
         run: |
           set -euo pipefail
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" > "$RUNNER_TEMP/files.json"

@@ -1,6 +1,6 @@
 #!/bin/sh
 cd "$(dirname -- "$0")/.." || exit 2
-export GOWORK=off
+export GOWORK=off GOFLAGS=-mod=readonly
 govulncheck=v1.9.0
 failed=
 
@@ -42,12 +42,13 @@ build_for() {
 
 case ${1:-} in
 modules)
+	attempt "covered files" sh scripts/check-covered.sh
 	attempt "go build" go build -o /dev/null ./...
 	attempt "go vet" go vet ./...
 	attempt gofmt formatted
 	attempt "go mod tidy" go mod tidy -diff
 	attempt "go fix" modern
-	finish "it builds, and go vet, gofmt, go mod tidy and go fix find nothing"
+	finish "every Go file is covered, it builds, and go vet, gofmt, go mod tidy and go fix find nothing"
 	;;
 cross)
 	for os in linux darwin; do

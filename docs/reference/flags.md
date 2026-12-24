@@ -9,7 +9,7 @@ gopamin new -n <name> -t <type> [-p <api-style>] [-b <broker>] [-d <database>] [
 The type (`-t`) picks the project's main interface: HTML pages, JSON, GraphQL, gRPC, tools for coding agents (MCP), or messages from a broker. Every HTTP project runs on Go's standard `net/http`; an `api` picks REST, GraphQL, gRPC or MCP with `-p`. A broker (`-b`) and a database (`-d`) attach to it, and a CI pipeline (`-c`), observability (`-o`), authentication (`-a`) and API documentation (`-s`) can be added on top. Every API style works with any broker or none, and any database or none. Every project but a `hello-world` logs through `log/slog` behind a logger port.
 
 | Flag | What it sets | Required | Options |
-|------|--------------|----------|---------|
+| --- | --- | --- | --- |
 | `-n`, `--name` | Project name, or a full module path | Always | A string that starts with a letter or digit and is a module path Go accepts ([Names](#names)); characters outside `A-Z a-z 0-9 . - _` are replaced with `-`. A module path such as `github.com/you/repo` sets the `go.mod` module as written. The project's folder and its entry point, `cmd/<name>/main.go`, are both named after the path's last element in lower case (the one before it for a `/v2`-style suffix), so `-n github.com/you/repo` creates `repo/` and `go build` and `go install` name the binary `repo`; [Names](#names) lists the names it changes. |
 | `-t`, `--type` | The project's main interface | Always | `hello-world`, `web-app`, `api`, `worker` |
 | `-p`, `--api-style` | The API's style | Optional for `api` only (default `rest`) | `rest`: a JSON REST API, handlers in `internal/adapters/handlers/rest`; `graphql`: a GraphQL API (graph-gophers/graphql-go, schema-first), handlers in `internal/adapters/handlers/graphql`; `grpc`: a gRPC API served by ConnectRPC (`connectrpc.com/connect/v2`) that also speaks gRPC-Web and Connect's HTTP+JSON on the same port, schema in `proto/user/v1/user.proto`, generated code in `internal/adapters/proto`, handlers in `internal/adapters/handlers/grpc`; `mcp`: a [Model Context Protocol](https://modelcontextprotocol.io) server on the official Go SDK, over HTTP at `/mcp` or over stdio, tools in `internal/adapters/handlers/mcp` |
@@ -35,7 +35,7 @@ A name can start with a letter or digit and still be refused, always with exit s
 The folder and the entry point take the last element in lower case, with these changes; the module path keeps the name as written:
 
 | Last element | Folder |
-|---|---|
+| --- | --- |
 | Starts with `.`, `-` or `_` | Without them: `github.com/you/_repo` gives `repo/` |
 | Ends in `.go` | Without it: `x.go` gives `x/` |
 | `testdata`, or `vendor` with a capital (`Vendor`), folders Go's tools skip | With `-app`: `testdata-app/` |
