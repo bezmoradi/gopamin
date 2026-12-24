@@ -76,7 +76,7 @@ jobs:
           set -u
           gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/contents/.github/claude-review.md?ref=$BRANCH" > "$RUNNER_TEMP/claude-review.md"
           test -s "$RUNNER_TEMP/claude-review.md"
-      - name: Prove that Claude Code's sandbox can start and can't reach the later steps
+      - name: Install what Claude Code's sandbox needs, start both, and compare its folders with PATH
         run: |
           sudo apt-get update --quiet
           sudo apt-get install --quiet --yes bubblewrap socat
