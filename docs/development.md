@@ -31,7 +31,7 @@ It runs every check that a machine can, with the same scripts as CI, and goes on
 
 There are no unit tests. After a change to the templates or the scaffolder, also generate the shapes it reaches: [CLAUDE.md](../CLAUDE.md#testing) says which checks and shapes, and [how to write scenarios](../CLAUDE.md#proctor).
 
-The files `.typos.toml`, `.gitleaks.toml` and `.markdownlint-cli2.jsonc` hold the linters' settings. Allow a false alarm there, by its exact value and path. If the secret scan finds a real secret, revoke it first, and don't write it in an issue or a pull request.
+The files `.typos.toml`, `.gitleaks.toml` and `.markdownlint-cli2.jsonc` hold the linters' settings. The scripts make each linter read only its own file, so a settings or ignore file elsewhere changes nothing. Allow a false alarm there, by its exact value and path. If the secret scan finds a real secret, revoke it first, and don't write it in an issue or a pull request.
 
 CI runs these checks on every pull request, on every push to `main`, every Monday at 06:17 UTC and when someone starts it by hand. On Mondays it meets what changed outside this repository: new vulnerabilities, and new versions of the modules that generated projects install.
 
@@ -66,6 +66,36 @@ go run ./internal/nocomments
 
 It reads every file Git tracks and every new one Git doesn't ignore, each with a tokenizer for its language, and prints `file:line` for each comment. A template is read as the file it generates, which `internal/templates/main.go` names, with its actions taken out. The check also reads the shell in a workflow's `run:`, a Makefile recipe, a Dockerfile's `RUN` and a script written by a here-document. Any other string is data, so it doesn't see a comment inside an awk, jq or perl program in quotes: keep those free of comments by hand. A file type it doesn't know fails the check; add it to `internal/nocomments/languages.go`.
 
+## Claude review
+
+Claude reviews a pull request when the owner (`bezmoradi`) asks for it, in a new comment that starts with:
+
+```text
+@claude review
+```
+
+Add what it should look at after those words. It reviews the latest commit, and its report arrives as a GitHub review:
+
+- **Verdict block:** the review requests changes, and GitHub refuses the merge until a later review passes or the owner dismisses it.
+- **Verdict pass:** an ordinary review, which also lifts Claude's earlier block, unless a newer commit has arrived.
+- **Verdict unsure:** an ordinary review. An earlier block stays.
+- **Nothing was reviewed:** a comment says so and links to the run. An earlier block stays.
+
+Nothing else starts it: no push, no label, no edited comment, no comment on an issue, and nobody else's comment. A push after a review isn't covered, so ask again. A pull request from a fork is refused, because the review runs the branch's code.
+
+No check requires a review, so a pull request that has none can merge.
+
+The workflow is `.github/workflows/claude-code-review.yml`, and what Claude looks for is in `.github/claude-review.md`. Both are read from `main`, so a change to them works only once it is there. Claude runs the branch's code in Claude Code's sandbox, with a token that can only read. In that job, check out the code last, allow the sandbox no folder that is on `PATH`, and save no cache.
+
+## The zizmor exception
+
+One zizmor warning, `dangerous-triggers`, is switched off for two files, in `.github/zizmor.yml`. It warns about a workflow's trigger, whatever the workflow does with it:
+
+- `claude-code-review.yml` needs `issue_comment`, so that a comment can start a review. That is dangerous when anyone's comment can start a run. Here only the owner's can, a fork's pull request is refused before its code is checked out, and the job that runs a branch's code has a token that can only read.
+- `workflow-guard.yml` needs `pull_request_target`, so that a pull request can't edit the guard that judges it. That is dangerous when a workflow runs the pull request's code. The guard runs none: it reads the list of changed files and the labels.
+
+The warning stays on for every other file.
+
 ## Reusing a pull request's verdict
 
 A pull request must be up to date with `main` and is squashed, so the commit on `main` usually has exactly the files its last Proctor run tested. The Proctor workflow then skips the second run. On a push to `main`, its `reuse` job runs `scripts/reuse-pr-verdict.sh`, which says yes only when the pull request's run passed and its signed attestation, made by `proctor.yml` in this repository, names the same Git tree as the pushed commit. Any doubt, a missing attestation or a failure of the job itself means the full suite runs. The verdict job names the run it reused.
@@ -74,7 +104,7 @@ A pull request must be up to date with `main` and is squashed, so the commit on 
 
 Dependabot (`.github/dependabot.yml`) proposes updates once a week for the workflows' actions, which are pinned to full commit SHAs, and for Gopamin's own Go modules, each in one grouped pull request, after a version has been out for seven days. It can't see the versions Gopamin writes into generated projects, or the CI sandbox image, so those are raised by hand: `modulePins` and `securityFloor` in `internal/scaffolder/versions.go`, the tool versions in `makefile.tmpl`, the images in `docker-compose.tmpl` and the Dockerfile template, the action commits in `github-ci.tmpl`, the linters in `scripts/lint.sh`, `scripts/check-go.sh`'s govulncheck, and `SANDBOX_BASE_IMAGE` in `proctor.yml`.
 
-A Dependabot pull request that changes `.github/` still needs the owner's `review-override` label. Its workflows read Dependabot's secrets, not the Actions ones, so the `claude-review` check needs `CLAUDE_CODE_OAUTH_TOKEN` there too (Settings, Secrets and variables, Dependabot).
+A Dependabot pull request that changes `.github/` still needs the owner's `review-override` label.
 
 ## Build a release locally
 
