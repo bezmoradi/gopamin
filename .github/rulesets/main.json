@@ -40,7 +40,35 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
-            "context": "claude-review",
+            "context": "Static checks",
+            "integration_id": 15368
+          },
+          {
+            "context": "Go",
+            "integration_id": 15368
+          },
+          {
+            "context": "Architecture",
+            "integration_id": 15368
+          },
+          {
+            "context": "Build (ubuntu-24.04)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Cross-builds",
+            "integration_id": 15368
+          },
+          {
+            "context": "Release archives",
+            "integration_id": 15368
+          },
+          {
+            "context": "Vulnerabilities",
+            "integration_id": 15368
+          },
+          {
+            "context": "Generated projects",
             "integration_id": 15368
           },
           {
@@ -48,11 +76,15 @@
             "integration_id": 15368
           },
           {
+            "context": "Breaking label",
+            "integration_id": 15368
+          },
+          {
             "context": "Workflow guard",
             "integration_id": 15368
           },
           {
-            "context": "Proctor verdict",
+            "context": "verdict",
             "integration_id": 15368
           }
         ]
