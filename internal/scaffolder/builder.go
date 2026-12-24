@@ -48,9 +48,9 @@ var buildersMap = map[string]func(g *generator){
 	"hello-world": buildHelloWorld,
 }
 
-var ciRecipes = map[string]string{
-	"github": "github-ci",
-	"gitlab": "gitlab-ci",
+var ciRecipes = map[string][]string{
+	"github": {"github-ci", "dependabot"},
+	"gitlab": {"gitlab-ci"},
 }
 
 var coreRepositoryFiles = []string{
@@ -71,8 +71,8 @@ func buildCommon(g *generator) {
 	g.file("license")
 	g.file("agents")
 	g.file("manifest")
-	if p.CI != "" {
-		g.file(ciRecipes[p.CI])
+	for _, file := range ciRecipes[p.CI] {
+		g.file(file)
 	}
 
 	hello := p.ProjectType == "hello-world"

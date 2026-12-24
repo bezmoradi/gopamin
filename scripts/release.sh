@@ -3,19 +3,19 @@ set -euo pipefail
 
 usage() {
 	echo "usage: scripts/release.sh VERSION [OUTDIR]" >&2
-	echo "  VERSION like 1.3.0, equal to VERSION in internal/commands/constants.go without the v; OUTDIR defaults to dist" >&2
+	echo "  VERSION like 1.3.0, without an extra zero in front of a number, equal to VERSION in internal/commands/constants.go without the v; OUTDIR defaults to dist" >&2
 	exit 2
 }
 
 [ $# -ge 1 ] && [ $# -le 2 ] || usage
 version=$1
 out=${2:-dist}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "release: invalid version $version" >&2; usage; }
+[[ $version =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}(-[0-9A-Za-z.-]+)?$ ]] || { echo "release: invalid version $version" >&2; usage; }
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-declared=$(sed -n 's/^const VERSION = "v\([^"]*\)"$/\1/p' internal/commands/constants.go)
+declared=$(sh scripts/version.sh)
 if [ "$declared" != "$version" ]; then
 	echo "release: internal/commands/constants.go declares VERSION v$declared, not v$version; bump it first" >&2
 	exit 1

@@ -1,0 +1,10 @@
+title = "gopamin"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "claude-code-oauth-token"
+description = "The token that claude setup-token prints"
+regex = '''sk-ant-oat01-[A-Za-z0-9_-]{80,}'''
+keywords = ["sk-ant-oat01-"]

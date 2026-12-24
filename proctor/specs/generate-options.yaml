@@ -1,6 +1,6 @@
 scenarios:
   - id: gen-050
-    name: "a project with -c github holds .github/workflows/ci.yml and no .gitlab-ci.yml: a read-only workflow on pushes to main and pull requests whose one job checks out and sets up Go with actions pinned to a commit, then builds, lints and checks the architecture"
+    name: "a project with -c github holds .github/workflows/ci.yml and no .gitlab-ci.yml: a workflow on pushes to main and pull requests that cancels only a pull request's outdated run, whose one read-only job, with a time limit, checks out and sets up Go with actions pinned to a commit, then builds and runs make check, and a .github/dependabot.yml that updates the actions and the Go modules weekly, each in one group, once a version is seven days old"
     steps:
       - id: generate
         do: cli.run
@@ -24,6 +24,7 @@ scenarios:
             $.stdout_json.git: true
           present:
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           absent:
             - "$.stdout_json.files['.gitlab-ci.yml']"
       - id: workflow
@@ -34,22 +35,35 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.name: "CI"
             $.stdout_json.on: { "push": { "branches": ["main"] }, "pull_request": null }
-            $.stdout_json.permissions: { "contents": "read" }
-            $.stdout_json.jobs.verify['runs-on']: "ubuntu-latest"
+            $.stdout_json.permissions: {}
+            $.stdout_json.concurrency: { "group": "ci-$${{ github.event_name }}-$${{ github.event.pull_request.number || github.run_id }}", "cancel-in-progress": "$${{ github.event_name == 'pull_request' }}" }
+            $.stdout_json.jobs.verify['runs-on']: "ubuntu-24.04"
+            $.stdout_json.jobs.verify['timeout-minutes']: 30
+            $.stdout_json.jobs.verify.permissions: { "contents": "read" }
             $.stdout_json.jobs.verify.steps[0].with: { "persist-credentials": false }
             $.stdout_json.jobs.verify.steps[1].with: { "go-version-file": "go.mod", "check-latest": true }
             $.stdout_json.jobs.verify.steps[2]: { "name": "Build", "run": "go build ./..." }
-            $.stdout_json.jobs.verify.steps[3]: { "name": "Lint", "run": "make lint" }
-            $.stdout_json.jobs.verify.steps[4]: { "name": "Architecture check", "run": "make arch-check" }
+            $.stdout_json.jobs.verify.steps[3]: { "name": "Check", "run": "make check" }
           keys:
-            $.stdout_json: ["name", "on", "permissions", "jobs"]
+            $.stdout_json: ["name", "on", "permissions", "concurrency", "jobs"]
             $.stdout_json.jobs: ["verify"]
-            $.stdout_json.jobs.verify: ["runs-on", "steps"]
+            $.stdout_json.jobs.verify: ["runs-on", "timeout-minutes", "permissions", "steps"]
           length:
-            $.stdout_json.jobs.verify.steps: 5
+            $.stdout_json.jobs.verify.steps: 4
           matches:
             $.stdout_json.jobs.verify.steps[0].uses: "actions/checkout@[0-9a-f]{40}"
             $.stdout_json.jobs.verify.steps[1].uses: "actions/setup-go@[0-9a-f]{40}"
+      - id: updates
+        do: cli.run
+        with: { command: generate-yaml, args: ["ci-github-${run.id}", ".github/dependabot.yml"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json:
+              version: 2
+              updates:
+                - { package-ecosystem: github-actions, directory: "/", schedule: { interval: weekly }, cooldown: { default-days: 7 }, groups: { actions: { patterns: ["*"] } } }
+                - { package-ecosystem: gomod, directory: "/", schedule: { interval: weekly }, cooldown: { default-days: 7 }, groups: { go-modules: { patterns: ["*"] } } }
     cleanup:
       - id: remove
         do: cli.run
@@ -58,7 +72,7 @@ scenarios:
           equal: { $.exit_code: 0 }
 
   - id: gen-051
-    name: "a project with -c gitlab holds .gitlab-ci.yml and no GitHub workflow: one verify stage on the golang image of the generated Go version that builds, lints and checks the architecture"
+    name: "a project with -c gitlab holds .gitlab-ci.yml and no GitHub workflow: one verify stage, with a time limit, on the golang image of the generated Go version that builds and runs make check"
     steps:
       - id: generate
         do: cli.run
@@ -84,6 +98,7 @@ scenarios:
             - "$.stdout_json.files['.gitlab-ci.yml']"
           absent:
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
       - id: pipeline
         do: cli.run
         with: { command: generate-yaml, args: ["ci-gitlab-${run.id}", ".gitlab-ci.yml"] }
@@ -94,8 +109,9 @@ scenarios:
               stages: ["verify"]
               verify:
                 stage: "verify"
+                timeout: "30 minutes"
                 image: "golang:1.27.5"
-                script: ["go build ./...", "make lint", "make arch-check"]
+                script: ["go build ./...", "make check"]
     cleanup:
       - id: remove
         do: cli.run

@@ -31,10 +31,12 @@ var byExtension = map[string]scanner{
 	".graphql": scanGraphQL,
 	".html":    scanHTML,
 	".json":    scanJSON,
+	".jsonc":   scanJSON,
 	".md":      scanProse,
 	".proto":   scanProto,
 	".sh":      scanShell,
 	".sql":     scanSQL,
+	".toml":    scanTOML,
 	".yaml":    scanYAML,
 	".yml":     scanYAML,
 }

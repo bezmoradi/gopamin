@@ -15,7 +15,7 @@ concurrency:
 
 defaults:
   run:
-    shell: bash --noprofile --norc -euo pipefail {0}
+    shell: bash
 
 env:
   PROCTOR_SERIES: "0.24"
@@ -24,7 +24,7 @@ env:
 
 jobs:
   approval:
-    name: Proctor approval
+    name: approval
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -50,11 +50,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
         run: |
+          set -u
           case "$GITHUB_EVENT_NAME" in
             push)
               "$PROCTOR_BIN/proctor" diff --github-event --config proctor/proctor.yaml --json > "$RUNNER_TEMP/diff.json"
               changes=$(jq -e '.protected_changes | numbers' "$RUNNER_TEMP/diff.json")
-              echo "A push to main is a merged pull request: main takes changes only through pull requests that passed Proctor verdict and the Workflow guard."
+              echo "A push to main is a merged pull request: main takes changes only through pull requests that passed the verdict and the Workflow guard."
               approved_head=$GITHUB_SHA
               ;;
             pull_request)
@@ -75,7 +76,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
   reuse:
-    name: Proctor reuse
+    name: reuse
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -100,10 +101,10 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/reuse-pr-verdict.sh proctor.yml "Proctor verdict"
+        run: scripts/reuse-pr-verdict.sh proctor.yml verdict
 
   build:
-    name: Proctor build
+    name: build
     needs: [reuse]
     if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
@@ -125,6 +126,7 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
+          set -u
           sh proctor/env/ci-build.sh "$RUNNER_TEMP/subject.tar"
           sum=$(sha256sum "$RUNNER_TEMP/subject.tar" | cut -d' ' -f1)
           echo "subject.tar sha256 $sum"
@@ -137,7 +139,7 @@ jobs:
           if-no-files-found: error
 
   verify:
-    name: Proctor run
+    name: verify
     needs: [approval, build]
     if: ${{ !cancelled() && needs.approval.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -151,6 +153,7 @@ jobs:
     steps:
       - name: Check the runner
         run: |
+          set -u
           echo "Docker Engine $(docker version --format '{{.Server.Version}}'), $(nproc) CPUs, $(uname -m)"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -173,6 +176,7 @@ jobs:
         env:
           SUBJECT: ${{ needs.build.outputs.subject }}
         run: |
+          set -u
           tarball="$RUNNER_TEMP/subject/subject.tar"
           echo "$SUBJECT  $tarball" | sha256sum --strict -c -
           tar -tvf "$tarball" > "$RUNNER_TEMP/subject-list"
@@ -194,6 +198,7 @@ jobs:
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
           APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
         run: |
+          set -u
           set --
           if [ -n "$APPROVED_HEAD" ]; then
             set -- --approved-head "$APPROVED_HEAD"
@@ -217,7 +222,7 @@ jobs:
           if-no-files-found: error
 
   verdict:
-    name: Proctor verdict
+    name: verdict
     needs: [approval, reuse, build, verify]
     if: always()
     runs-on: ubuntu-24.04
@@ -231,11 +236,12 @@ jobs:
           REUSE: ${{ needs.reuse.result }}
           RUN_URL: ${{ needs.reuse.outputs.run_url }}
         run: |
+          set -u
           if [ "$GITHUB_EVENT_NAME" != push ] || [ "$APPROVAL" != success ] || [ "$REUSE" != success ] || [ -z "$RUN_URL" ]; then
             echo "::error::A reused verdict needs a push to main, passing approval and reuse jobs, and a run to name; the event is $GITHUB_EVENT_NAME, approval '$APPROVAL', reuse '$REUSE', run '${RUN_URL:-none}'."
             exit 1
           fi
-          echo "Proctor verdict reused from $RUN_URL, which passed on the same files as $GITHUB_SHA."
+          echo "This verdict is reused from $RUN_URL, which passed on the same files as $GITHUB_SHA."
       - name: Download this attempt's report
         if: needs.reuse.outputs.reuse != 'true'
         continue-on-error: true
@@ -257,6 +263,7 @@ jobs:
           VERSION: ${{ steps.proctor.outputs.version }}
           CHANGES: ${{ needs.approval.outputs.changes }}
         run: |
+          set -u
           set --
           if [ -n "$CHANGES" ]; then
             set -- --protected-changes "$CHANGES"

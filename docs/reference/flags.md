@@ -9,13 +9,13 @@ gopamin new -n <name> -t <type> [-p <api-style>] [-b <broker>] [-d <database>] [
 The type (`-t`) picks the project's main interface: HTML pages, JSON, GraphQL, gRPC, tools for coding agents (MCP), or messages from a broker. Every HTTP project runs on Go's standard `net/http`; an `api` picks REST, GraphQL, gRPC or MCP with `-p`. A broker (`-b`) and a database (`-d`) attach to it, and a CI pipeline (`-c`), observability (`-o`), authentication (`-a`) and API documentation (`-s`) can be added on top. Every API style works with any broker or none, and any database or none. Every project but a `hello-world` logs through `log/slog` behind a logger port.
 
 | Flag | What it sets | Required | Options |
-|------|--------------|----------|---------|
+| --- | --- | --- | --- |
 | `-n`, `--name` | Project name, or a full module path | Always | A string that starts with a letter or digit and is a module path Go accepts ([Names](#names)); characters outside `A-Z a-z 0-9 . - _` are replaced with `-`. A module path such as `github.com/you/repo` sets the `go.mod` module as written. The project's folder and its entry point, `cmd/<name>/main.go`, are both named after the path's last element in lower case (the one before it for a `/v2`-style suffix), so `-n github.com/you/repo` creates `repo/` and `go build` and `go install` name the binary `repo`; [Names](#names) lists the names it changes. |
 | `-t`, `--type` | The project's main interface | Always | `hello-world`, `web-app`, `api`, `worker` |
 | `-p`, `--api-style` | The API's style | Optional for `api` only (default `rest`) | `rest`: a JSON REST API, handlers in `internal/adapters/handlers/rest`; `graphql`: a GraphQL API (graph-gophers/graphql-go, schema-first), handlers in `internal/adapters/handlers/graphql`; `grpc`: a gRPC API served by ConnectRPC (`connectrpc.com/connect/v2`) that also speaks gRPC-Web and Connect's HTTP+JSON on the same port, schema in `proto/user/v1/user.proto`, generated code in `internal/adapters/proto`, handlers in `internal/adapters/handlers/grpc`; `mcp`: a [Model Context Protocol](https://modelcontextprotocol.io) server on the official Go SDK, over HTTP at `/mcp` or over stdio, tools in `internal/adapters/handlers/mcp` |
 | `-b`, `--broker` | Message broker: publishes a versioned event on every write and runs a consumer loop | Required for `worker`; optional for `api` and `web-app`; refused for `hello-world` | `kafka`, `rabbitmq`, `redis` |
 | `-d`, `--database` | Database: one URL key in `.env` (`POSTGRES_URL`, `MYSQL_URL`, ...) that the app checks at startup | Optional for every type but `hello-world` | `mysql`, `postgres`, `mongodb`, `cassandra`, `sqlite`, `dynamodb` |
-| `-c`, `--ci` | CI pipeline that builds and runs `make lint` and `make arch-check` | Optional for every type | `github` (`.github/workflows/ci.yml`), `gitlab` (`.gitlab-ci.yml`) |
+| `-c`, `--ci` | CI pipeline that builds and runs `make check` | Optional for every type | `github` (`.github/workflows/ci.yml`, and `.github/dependabot.yml` for weekly updates of the actions and Go modules), `gitlab` (`.gitlab-ci.yml`) |
 | `-o`, `--observability` | Observability | Optional for every type but `hello-world` | `otel`: OpenTelemetry traces (requests, database calls, publishing and consuming) and Go runtime metrics, exported over OTLP to a collector |
 | `-a`, `--auth` | Authentication | Optional for `api` only | `jwt`: bearer-token middleware on every route (a Connect interceptor for `grpc`) and a demo `POST /login` that issues tokens (golang-jwt/v5, HS256 with the algorithm pinned). Each user record belongs to the user who created it, and nobody else can read or change it |
 | `-s`, `--openapi` | API documentation | Optional for REST `api` only, not `graphql`, `grpc` or `mcp` | `swagger`: a templated `openapi.yaml` and Swagger UI at `/swagger` (swaggest/swgui) |
@@ -35,7 +35,7 @@ A name can start with a letter or digit and still be refused, always with exit s
 The folder and the entry point take the last element in lower case, with these changes; the module path keeps the name as written:
 
 | Last element | Folder |
-|---|---|
+| --- | --- |
 | Starts with `.`, `-` or `_` | Without them: `github.com/you/_repo` gives `repo/` |
 | Ends in `.go` | Without it: `x.go` gives `x/` |
 | `testdata`, or `vendor` with a capital (`Vendor`), folders Go's tools skip | With `-app`: `testdata-app/` |

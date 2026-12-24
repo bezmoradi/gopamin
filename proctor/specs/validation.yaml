@@ -1367,6 +1367,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_json.exists: true, $.stdout_json.git: true }
           present:
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           absent:
             - "$.stdout_json.files['.env']"
             - "$.stdout_json.files['configs/configs.go']"
@@ -1427,6 +1428,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           contains:
             $.stdout_text:
               - '"cmd/acc-${run.id}/main.go":"file"'
@@ -1483,6 +1485,7 @@ scenarios:
           absent:
             - "$.stdout_json.files['internal/web/web.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           contains:
             $.stdout_text:
               - '"cmd/acc-${run.id}/server/server.go":"file"'
@@ -1542,6 +1545,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
             - "$.stdout_json.files['.gitlab-ci.yml']"
           contains:
             $.stdout_text:
@@ -1592,6 +1596,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           absent:
             - "$.stdout_json.files['internal/web/web.go']"
             - "$.stdout_json.files['internal/adapters/events/events.go']"
@@ -1653,6 +1658,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
             - "$.stdout_json.files['.gitlab-ci.yml']"
           contains:
             $.stdout_text:
@@ -1709,6 +1715,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
             - "$.stdout_json.files['.gitlab-ci.yml']"
           contains:
             $.stdout_text:
@@ -1757,6 +1764,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/observability/otel.go']"
             - "$.stdout_json.files['configs/otel-collector.yaml']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           absent:
             - "$.stdout_json.files['internal/adapters/handlers/auth/auth.go']"
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
@@ -1813,6 +1821,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           contains:
             $.stdout_text:
               - '"cmd/acc-${run.id}/server/server.go":"file"'
@@ -1865,6 +1874,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/api/openapi.yaml']"
             - "$.stdout_json.files['internal/adapters/api/openapi.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           excludes:
             $.stdout_text:
               - '"cmd/acc-${run.id}/server/server.go"'
@@ -1907,6 +1917,7 @@ scenarios:
             - "$.stdout_json.files['internal/adapters/repositories/mysql/repository.go']"
             - "$.stdout_json.files['internal/core/user/services/user.service.go']"
             - "$.stdout_json.files['.github/workflows/ci.yml']"
+            - "$.stdout_json.files['.github/dependabot.yml']"
           absent:
             - "$.stdout_json.files['internal/adapters/repositories/memory/repository.go']"
             - "$.stdout_json.files['internal/web/web.go']"
