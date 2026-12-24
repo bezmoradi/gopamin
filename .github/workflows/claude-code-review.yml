@@ -14,9 +14,43 @@ env:
   PROCTOR_SERIES: "0.24"
 
 jobs:
+  block:
+    name: Claude review block
+    if: github.event.issue.pull_request && github.event.comment.user.login == 'bezmoradi' && startsWith(github.event.comment.body, '@claude review')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: claude-review-block-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      pull-requests: write
+    outputs:
+      review: ${{ steps.block.outputs.review }}
+    steps:
+      - name: Block the merge, then dismiss the blocks of earlier requests
+        id: block
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -u
+          reviews="repos/$GITHUB_REPOSITORY/pulls/$NUMBER/reviews"
+          opening='**The merge is blocked**: Claude was asked to'
+          gh api --paginate "$reviews?per_page=100" > "$RUNNER_TEMP/reviews.json"
+          jq -r --arg opening "$opening" '.[]
+            | select(.user.login == "github-actions[bot]" and .state == "CHANGES_REQUESTED")
+            | select(.body | startswith($opening))
+            | .id' "$RUNNER_TEMP/reviews.json" > "$RUNNER_TEMP/earlier"
+          review=$(gh api --method POST "$reviews" -f event=REQUEST_CHANGES -f body="$opening [review this pull request]($RUN). It opens when a review of the latest commit passes, or when the owner dismisses this block." --jq .id)
+          echo "review=$review" >> "$GITHUB_OUTPUT"
+          while IFS= read -r earlier; do
+            gh api --method PUT "$reviews/$earlier/dismissals" -f event=DISMISS -f message="A newer review was asked for, and blocks the merge instead." --jq .state
+          done < "$RUNNER_TEMP/earlier"
+
   review:
     name: Claude review
-    if: github.event.issue.pull_request && github.event.comment.user.login == 'bezmoradi' && startsWith(github.event.comment.body, '@claude review')
+    needs: block
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -27,6 +61,7 @@ jobs:
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
     outputs:
       commit: ${{ steps.pull.outputs.commit }}
+      verdict: ${{ steps.report.outputs.verdict }}
       artifact: claude-review-${{ github.run_attempt }}
     steps:
       - name: Find the latest commit, and refuse a fork's pull request
@@ -149,6 +184,7 @@ jobs:
 
             ${{ github.event.comment.body }}
       - name: Take the report and its verdict from the reviewer's reply
+        id: report
         env:
           EXECUTION: ${{ steps.claude.outputs.execution_file }}
         run: |
@@ -161,13 +197,13 @@ jobs:
           cat "$folder/report.md" >> "$GITHUB_STEP_SUMMARY"
           last=$(awk 'NF { line = $0 } END { print line }' "$folder/report.md")
           case $last in
-            'Verdict: block' | 'Verdict: unsure' | 'Verdict: pass') ;;
+            'Verdict: block' | 'Verdict: unsure' | 'Verdict: pass') echo "verdict=${last#Verdict: }" >> "$GITHUB_OUTPUT" ;;
             *)
               echo "::error::The reviewer's reply doesn't end with a verdict, so nothing was reviewed."
               exit 1
               ;;
           esac
-          jq --arg verdict "${last#Verdict: }" '{verdict: $verdict, minutes: (.duration_ms / 60000 | ceil), dollars: .total_cost_usd}' "$RUNNER_TEMP/result.json" > "$folder/review.json"
+          jq '{minutes: (.duration_ms / 60000 | round), dollars: .total_cost_usd}' "$RUNNER_TEMP/result.json" > "$folder/cost.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: claude-review-${{ github.run_attempt }}
@@ -176,8 +212,8 @@ jobs:
 
   comment:
     name: Claude review comment
-    needs: review
-    if: always() && needs.review.result != 'skipped'
+    needs: [block, review]
+    if: always() && needs.block.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -201,38 +237,18 @@ jobs:
         with:
           name: ${{ needs.review.outputs.artifact }}
           path: ${{ runner.temp }}/review
-      - name: Post the report as a review, and lift an earlier block after a pass
+      - name: Post the report
         if: needs.review.result == 'success'
         run: |
           set -u
-          pull="repos/$GITHUB_REPOSITORY/pulls/$NUMBER"
           report="$RUNNER_TEMP/review/report.md"
+          cost="$RUNNER_TEMP/review/cost.json"
           body="$RUNNER_TEMP/body.md"
           most=60000
-          verdict=$(jq -er .verdict "$RUNNER_TEMP/review/review.json")
-          minutes=$(jq -er .minutes "$RUNNER_TEMP/review/review.json")
-          dollars=$(printf '%.2f' "$(jq -er .dollars "$RUNNER_TEMP/review/review.json")")
-
-          event=COMMENT
-          blocks=
-          newer=
-          if [ "$verdict" = block ]; then
-            event=REQUEST_CHANGES
-          elif [ "$verdict" = pass ]; then
-            gh api --paginate "$pull/reviews?per_page=100" > "$RUNNER_TEMP/reviews.json"
-            blocks=$(jq -rs 'add // [] | .[]
-              | select(.user.login == "github-actions[bot]" and .state == "CHANGES_REQUESTED")
-              | select(.body | test("^\\*\\*Claude reviewed [0-9a-f]{40}\\*\\* in [0-9]+ minutes, for about \\$[0-9]+\\.[0-9]{2}\\. A later push isn.t covered: "))
-              | .id' "$RUNNER_TEMP/reviews.json")
-            latest=$(gh api "$pull" --jq .head.sha)
-            if [ -n "$blocks" ] && [ "$latest" != "$COMMIT" ]; then
-              blocks=
-              newer=' Newer commits exist, so an earlier block stays.'
-            fi
-          fi
-
+          minutes=$(jq -er .minutes "$cost")
+          dollars=$(printf '%.2f' "$(jq -er .dollars "$cost")")
           {
-            echo "**Claude reviewed $COMMIT** in $minutes minutes, for about \$$dollars. A later push isn't covered: ask again with a new comment that starts with \`@claude review\`.$newer"
+            echo "**Claude reviewed $COMMIT** in $minutes minutes, for about \$$dollars. A later push isn't covered: ask again with a new comment that starts with \`@claude review\`."
             echo
             if [ "$(wc -c < "$report")" -gt "$most" ]; then
               echo "The report is too long for a comment, so its end is missing here. [The run]($RUN) has all of it, in its summary and its artifact."
@@ -240,25 +256,22 @@ jobs:
             fi
             python3 -I -c 'import sys; sys.stdout.buffer.write(sys.stdin.buffer.read(int(sys.argv[1])).decode("utf-8", "ignore").encode())' "$most" < "$report"
           } > "$body"
-
-          gh api --paginate "$pull/commits?per_page=100" --jq '.[].sha' > "$RUNNER_TEMP/commits"
-          set --
-          if grep -qxF "$COMMIT" "$RUNNER_TEMP/commits"; then
-            set -- -f commit_id="$COMMIT"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F "body=@$body" --jq .html_url
+      - name: Open the merge after a pass for the latest commit
+        if: needs.review.result == 'success' && needs.review.outputs.verdict == 'pass'
+        env:
+          BLOCK: ${{ needs.block.outputs.review }}
+        run: |
+          set -u
+          pull="repos/$GITHUB_REPOSITORY/pulls/$NUMBER"
+          head=$(gh api "$pull" --jq .head.sha)
+          if [ "$head" != "$COMMIT" ]; then
+            echo "::warning::The pull request's latest commit is now $head, which this review didn't cover, so the merge stays blocked."
+            exit 0
           fi
-          if ! gh api --method POST "$pull/reviews" "$@" -f event="$event" -F "body=@$body" --jq .html_url; then
-            echo "::error::The review of $COMMIT, with the verdict $verdict, couldn't be posted. See whether it is on the pull request before you run this job again."
-            exit 1
+          state=$(gh api "$pull/reviews/$BLOCK" --jq .state)
+          if [ "$state" != CHANGES_REQUESTED ]; then
+            echo "This run's block was dismissed before, so there is nothing to lift."
+            exit 0
           fi
-
-          for id in $blocks; do
-            latest=$(gh api "$pull" --jq .head.sha)
-            if [ "$latest" != "$COMMIT" ]; then
-              echo "::error::A newer commit arrived while the review was being posted, so the earlier block stays. Ask for a review of that commit."
-              exit 1
-            fi
-            if ! gh api --method PUT "$pull/reviews/$id/dismissals" -f event=DISMISS -f message="Claude reviewed $COMMIT later and found nothing that blocks." --jq .html_url; then
-              echo "::error::The earlier block $id couldn't be dismissed, so it still stops the merge."
-              exit 1
-            fi
-          done
+          gh api --method PUT "$pull/reviews/$BLOCK/dismissals" -f event=DISMISS -f message="The review of $COMMIT passed." --jq .state

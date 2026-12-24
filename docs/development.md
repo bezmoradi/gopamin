@@ -74,16 +74,18 @@ Claude reviews a pull request when the owner (`bezmoradi`) asks for it, in a new
 @claude review
 ```
 
-Add what it should look at after those words. It reviews the latest commit, and its report arrives as a GitHub review:
+Add what it should look at after those words. It reviews the latest commit, and its report arrives as a comment.
 
-- **Verdict block:** the review requests changes, and GitHub refuses the merge until a later review passes or the owner dismisses it.
-- **Verdict pass:** an ordinary review, which also lifts Claude's earlier block, unless a newer commit has arrived.
-- **Verdict unsure:** an ordinary review. An earlier block stays.
-- **Nothing was reviewed:** a comment says so and links to the run. An earlier block stays.
+Asking blocks the merge at once: the job `Claude review block` posts a GitHub review that requests changes, before Claude starts. The merge opens again when
 
-Nothing else starts it: no push, no label, no edited comment, no comment on an issue, and nobody else's comment. A push after a review isn't covered, so ask again. A pull request from a fork is refused, because the review runs the branch's code.
+- the review ends with `Verdict: pass` and the commit it reviewed is still the pull request's latest, or
+- the owner dismisses the block by hand.
 
-No check requires a review, so a pull request that has none can merge.
+After `Verdict: block`, `Verdict: unsure` or a review that failed, the merge stays blocked. Fix what the report names, push, and ask again: the new request brings a block of its own and dismisses the older one. A push after a `pass` isn't blocked until the owner asks again.
+
+Nothing else starts it: no push, no label, no edited comment, no comment on an issue, and nobody else's comment. A pull request from a fork isn't reviewed, because the review runs the branch's code.
+
+Without a review nothing is blocked: a pull request that never had one can merge.
 
 The workflow is `.github/workflows/claude-code-review.yml`, and what Claude looks for is in `.github/claude-review.md`. Both are read from `main`, so a change to them works only once it is there. Claude runs the branch's code in Claude Code's sandbox, with a token that can only read. In that job, check out the code last, let the sandbox write only under `/tmp`, keep `RUNNER_TEMP` and every folder on `PATH` out of `/tmp`, and save no cache. The `denyWrite` list has to stay: with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` set, which keeps tokens out of the commands' environment, `allowWrite` alone stops nothing.
 
