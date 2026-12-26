@@ -106,9 +106,9 @@ A pull request must be up to date with `main` and is squashed, so the commit on 
 
 ## Dependencies
 
-Dependabot (`.github/dependabot.yml`) proposes updates once a week for the workflows' actions, which are pinned to full commit SHAs, and for Gopamin's own Go modules, each in one grouped pull request, after a version has been out for seven days. It can't see the versions Gopamin writes into generated projects, or the CI sandbox image, so those are raised by hand: `modulePins` and `securityFloor` in `internal/scaffolder/versions.go`, the tool versions in `makefile.tmpl`, the images in `docker-compose.tmpl` and the Dockerfile template, the action commits in `github-ci.tmpl`, the linters in `scripts/lint.sh`, `scripts/check-go.sh`'s govulncheck, and `SANDBOX_BASE_IMAGE` in `proctor.yml`.
+Dependabot (`.github/dependabot.yml`) proposes updates every three months, on the first day of January, April, July and October, for the workflows' actions, which are pinned to full commit SHAs, and for Gopamin's own Go modules, each in one grouped pull request, after a version has been out for seven days. It can't see the versions Gopamin writes into generated projects, or the CI sandbox image, so those are raised by hand: `modulePins` and `securityFloor` in `internal/scaffolder/versions.go`, the tool versions in `makefile.tmpl`, the images in `docker-compose.tmpl` and the Dockerfile template, the action commits in `github-ci.tmpl`, the linters in `scripts/lint.sh`, `scripts/check-go.sh`'s govulncheck, and `SANDBOX_BASE_IMAGE` in `proctor.yml`.
 
-A Dependabot pull request that changes `.github/` still needs the owner's `review-override` label.
+A new version, also one that fixes a security problem, can wait up to three months for its pull request, so make an urgent update by hand. A Dependabot pull request that changes `.github/` still needs the owner's `review-override` label.
 
 ## Build a release locally
 
