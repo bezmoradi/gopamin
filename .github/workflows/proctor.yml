@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - name: Count the protected changes and decide whether the owner approved them, running nothing from the commits
@@ -161,7 +161,7 @@ jobs:
           persist-credentials: false
       - name: Set up Proctor
         id: proctor
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ env.PROCTOR_SERIES }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
@@ -252,7 +252,7 @@ jobs:
       - name: Set up Proctor
         id: proctor
         if: needs.reuse.outputs.reuse != 'true'
-        uses: bezmoradi/proctor/actions/setup-proctor@0b1dccaeefe09c10ffe5e1f2335ac201d599dddf
+        uses: bezmoradi/proctor/actions/setup-proctor@04afc9f21ca41a309cf5d33cd7f053d1df6138c6
         with:
           version: ${{ needs.verify.outputs.proctor-version || env.PROCTOR_SERIES }}
       - name: Every job succeeded and the report is a passing authoritative run of this commit
