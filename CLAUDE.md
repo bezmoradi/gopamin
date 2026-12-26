@@ -148,7 +148,7 @@ For a change that reaches runtime (compose, adapters, `cmd/`), pick shapes that 
 
 ## Proctor
 
-`proctor/` specifies the CLI surface and the generated tree with [Proctor](https://github.com/bezmoradi/proctor)'s 0.24 series, through its `cli` driver. Proctor's `docs/` is the reference; `requires` in `proctor/proctor.yaml` names the release series (`proctor: "0.24"`).
+`proctor/` specifies the CLI surface and the generated tree with [Proctor](https://github.com/bezmoradi/proctor)'s 0.27 series, through its `cli` driver. Proctor's `docs/` is the reference; `requires` in `proctor/proctor.yaml` names the release series (`proctor: "0.27"`).
 
 Run it from the repository root, with `proctor` on `PATH` and the network on (prepare fetches modules):
 
@@ -195,7 +195,7 @@ Afterwards delete the copy and its build folder, `$TMPDIR/gopamin-proctor/<check
 
 ### CI
 
-`.github/workflows/proctor.yml` (Proctor) runs the suite with `proctor run --authoritative --github-event` on every pull request to `main` (opened, pushed, reopened, labeled or unlabeled) and every push to it. Each job that runs Proctor installs it with Proctor's `setup-proctor` action, which checks the release's signed provenance and checksums: the newest release of the series in `PROCTOR_SERIES` (`"0.24"`, the same as `requires.proctor`), and in the verdict job the exact version the `verify` job installed. Moving to another series is one pull request that changes both. `--github-event` takes the base, or the pull request's head, from the job's event. Authoritative mode checks one instance, `gopamin-01`, and always starts it with the base commit's `prepare.sh`, `up.sh` and `down.sh`, copied outside the checkout, unless the run has an approved head (below):
+`.github/workflows/proctor.yml` (Proctor) runs the suite with `proctor run --authoritative --github-event` on every pull request to `main` (opened, pushed, reopened, labeled or unlabeled) and every push to it. Each job that runs Proctor installs it with Proctor's `setup-proctor` action, which checks the release's signed provenance and checksums: the newest release of the series in `PROCTOR_SERIES` (`"0.27"`, the same as `requires.proctor`), and in the verdict job the exact version the `verify` job installed. Moving to another series is one pull request that changes both. `--github-event` takes the base, or the pull request's head, from the job's event. Authoritative mode checks one instance, `gopamin-01`, and always starts it with the base commit's `prepare.sh`, `up.sh` and `down.sh`, copied outside the checkout, unless the run has an approved head (below):
 
 - **approval** (`contents: read`, `actions: read`, `pull-requests: read`) counts the protected changes and finds the approved head, running nothing from the commits. On a pull request, `proctor ci approval --label review-override --owner bezmoradi` gives the head as approved once the owner added the label after the latest push. On a push to `main`, `proctor diff --github-event` counts the protected changes, and the pushed commit is the approved head: `main` takes changes only through pull requests that passed the verdict and the Workflow guard.
 - **build** (`contents: read`) runs `proctor/env/ci-build.sh`: prepare with the network on, then gopamin's static linux build and the module cache that generates every shape offline, packed into the artifact `proctor-subject`.
