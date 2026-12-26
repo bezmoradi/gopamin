@@ -10,7 +10,7 @@ if [ ! -x "$shared/bin/gopamin" ] || [ ! -f "$shared/go.env" ]; then
 	echo "up: $shared has no gopamin build; run proctor/env/prepare.sh first" >&2
 	exit 1
 fi
-mkdir -p "$home/bin" "$home/work"
+mkdir -p "$home/bin" "$home/work" "$home/home"
 cp "$shared/bin/gopamin" "$home/bin/gopamin"
 cp "$shared/go.env" "$home/go.env"
 printf 'GOPAMIN_PROCTOR_HOME=%s\n' "$home" >>"${PROCTOR_ENV_FILE:?PROCTOR_ENV_FILE is not set}"

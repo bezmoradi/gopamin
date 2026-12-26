@@ -56,6 +56,7 @@ fi
 
 echo "verify: checking $head${changes:+, with uncommitted changes}"
 check "No test files or testdata" "sh scripts/lint.sh tests"
+check "No measured claims" "sh scripts/lint.sh measured"
 check "Files" "sh scripts/check-files.sh"
 check "Spelling" "sh scripts/lint.sh spelling"
 unless "$no_docker" "actionlint" "sh scripts/lint.sh actionlint"

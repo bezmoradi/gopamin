@@ -16,7 +16,7 @@ if [ "$have" != "$want" ]; then
 fi
 
 mkdir -p "$shared/bin" "$modcache"
-GOTOOLCHAIN=local "$go" build -trimpath -o "$shared/bin/gopamin.$$" .
+CGO_ENABLED=0 GOTOOLCHAIN=local "$go" build -trimpath -o "$shared/bin/gopamin.$$" .
 mv -f "$shared/bin/gopamin.$$" "$shared/bin/gopamin"
 printf 'GOPAMIN_GOROOT=%s\nGOPAMIN_GOMODCACHE=%s\n' "$goroot" "$modcache" >"$shared/go.env"
 echo "prepare: built $("$shared/bin/gopamin" version) with $have into $shared/bin"

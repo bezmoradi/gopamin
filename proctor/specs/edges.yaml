@@ -681,8 +681,7 @@ tables:
       equal:
         $.exit_code: 1
         $.stdout_text: "The -n flag is required. For more help, type \"gopamin new -h\"\n"
-        $.stderr_text: "proxy: no request\n"
-      matches: { $.duration_ms: '[0-9]{1,3}|[12][0-9]{3}' }
+        $.stderr_text: "proxy: no request\nwaited: no\n"
     columns: [case, switch]
     rows:
       - [ci, CI=true]
@@ -694,15 +693,13 @@ tables:
   - id: edg-t02
     name: with no switch set, or one set to empty text, gopamin new asks api.github.com and, getting no answer, gives up by itself after its 3 s deadline, before 6 s, without a notice
     do: cli.run
-    timeout: 6s
     with: { command: update-check, args: ["${row.switch}", new] }
     expect:
       equal:
         $.exit_code: 1
         $.timed_out: false
         $.stdout_text: "The -n flag is required. For more help, type \"gopamin new -h\"\n"
-        $.stderr_text: "proxy: CONNECT api.github.com:443 HTTP/1.1\n"
-      matches: { $.duration_ms: '[3-5][0-9]{3}' }
+        $.stderr_text: "proxy: CONNECT api.github.com:443 HTTP/1.1\nwaited: 3 s\n"
     columns: [case, switch]
     rows:
       - [none, "-"]
@@ -714,9 +711,8 @@ tables:
     do: cli.run
     with: { command: update-check, args: "${row.args}" }
     expect:
-      equal: { $.exit_code: 0, $.stderr_text: "proxy: no request\n" }
+      equal: { $.exit_code: 0, $.stderr_text: "proxy: no request\nwaited: no\n" }
       contains: { $.stdout_text: "${row.says}" }
-      matches: { $.duration_ms: '[0-9]{1,3}|[12][0-9]{3}' }
     columns: [case, args, says]
     rows:
       - [version, ["-", version], "Gopamin CLI Version: v"]

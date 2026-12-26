@@ -13,6 +13,8 @@ drivers:
   cli:
     official: cli
     policy:
+      defaults:
+        fixed_env: { HOME: "${instance.dir}/home" }
       commands:
         version:
           program: proctor/env/gopamin.sh
@@ -161,6 +163,7 @@ drivers:
           kind: observe
           extra_args: 3
           env: [GOPAMIN_PROCTOR_HOME]
+          timeout: 60s
 invariants:
   - id: work-folder-empty
     do: cli.run

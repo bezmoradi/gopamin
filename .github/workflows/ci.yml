@@ -54,6 +54,9 @@ jobs:
       - name: No test files or testdata
         if: ${{ !cancelled() }}
         run: sh scripts/lint.sh tests
+      - name: No measured claims
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh measured
       - name: Files
         if: ${{ !cancelled() }}
         run: sh scripts/check-files.sh
