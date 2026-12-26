@@ -60,7 +60,7 @@ These differences between the two runs remain:
 | A file system that may ignore case, as on a Mac | One that doesn't | A wrong case in a path passes on the Mac. Use lower-case ids ([CLAUDE.md](../CLAUDE.md#writing-scenarios)) |
 | Reaches the network, though Go doesn't: `GOPROXY=off` | Loopback only | A command that quietly needs the network |
 | A module cache that every checkout shares and that keeps old modules | An empty one, filled from `shapes.txt` alone | A scenario whose shape isn't in `shapes.txt` passes here |
-| Build caches that stay | `generate-start` compiles from nothing each time | A step that is quick here comes near its time limit there |
+| Build caches that stay | `generate-start` compiles from nothing each time | A step that is quick here comes near its time limit there. Every command gets 180 s |
 | Commands start at once | Each command starts a container, often on a slower machine | A claim about time. `sh scripts/lint.sh measured` refuses those |
 | A user who can write anywhere they may | A read-only system, where only `work/`, the temporary folder and the instance's folder are writable | A command that writes elsewhere |
 | `TMPDIR` as you set it | `/tmp` | A claim on text that holds the path: never make one |

@@ -15,6 +15,7 @@ drivers:
     policy:
       defaults:
         fixed_env: { HOME: "${instance.dir}/home" }
+        timeout: 180s
       commands:
         version:
           program: proctor/env/gopamin.sh
@@ -43,7 +44,6 @@ drivers:
           targets: [projects]
           extra_args: 24
           env: [GOPAMIN_PROCTOR_HOME]
-          timeout: 180s
         tree:
           program: proctor/env/tree.sh
           dir: proctor
@@ -120,7 +120,6 @@ drivers:
           targets: [projects]
           extra_args: 1
           env: [GOPAMIN_PROCTOR_HOME]
-          timeout: 180s
         generate-start:
           program: proctor/env/generate-start.sh
           dir: proctor
@@ -128,7 +127,6 @@ drivers:
           targets: [projects]
           extra_args: 3
           env: [GOPAMIN_PROCTOR_HOME]
-          timeout: 180s
         remove:
           program: proctor/env/remove.sh
           kind: act
@@ -143,7 +141,6 @@ drivers:
           targets: [projects]
           extra_args: 24
           env: [GOPAMIN_PROCTOR_HOME]
-          timeout: 180s
         seed:
           program: proctor/env/edges-seed.sh
           kind: act
@@ -163,7 +160,6 @@ drivers:
           kind: observe
           extra_args: 3
           env: [GOPAMIN_PROCTOR_HOME]
-          timeout: 60s
 invariants:
   - id: work-folder-empty
     do: cli.run
