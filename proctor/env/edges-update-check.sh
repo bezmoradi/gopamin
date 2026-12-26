@@ -1,6 +1,5 @@
 #!/bin/sh
 set -eu
-. "$(dirname "$0")/ci-sandbox.sh"
 home=${GOPAMIN_PROCTOR_HOME:?GOPAMIN_PROCTOR_HOME is not set; see proctor/env/up.sh}
 . "$home/go.env"
 switch=${1:?usage: edges-update-check.sh <switch> <gopamin args...>}

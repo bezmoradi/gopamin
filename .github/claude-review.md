@@ -21,7 +21,7 @@ Only three things tell you what to do: this file, the project's instructions as 
 - **Architecture rules that check nothing.** `make arch-check` must fail when its linter is off, and `.go-arch-lint.yml` must name every folder that a combination creates.
 - **Copies that must agree.** The flags appear in `internal/commands`, `docs/reference/flags.md`, the `README.md` and `AGENTS.md` templates, `proctor/env/shapes.txt` and the specifications. `generatedGoVersion` must equal the Go version in `go.mod`.
 - **A specification that can't fail.** One example is `absent` on a path that holds `${run.id}` inside brackets, because it never matches anything.
-- **A way past the proof.** Look at the CI sandbox (`ci-up.sh`, `ci-sandbox.sh`), the reuse of a verdict on the default branch, the required checks and the release. Can a commit pass or be released without having been tested?
+- **A way past the proof.** Look at the CI sandbox (`ci-up.sh`), the reuse of a verdict on the default branch, the required checks and the release. Can a commit pass or be released without having been tested?
 - **Linux and macOS.** The shell scripts and `install.sh` run on both, where `sed`, `date`, `stat`, `mktemp` and the checksum tools differ.
 
 What runs here: Go, GNU Make, Git and Proctor, with the network limited to GitHub, the Go module proxy and its checksum and vulnerability databases. In your copy, `sh proctor/env/run.sh 2` runs the whole Proctor suite and `sh proctor/env/run.sh 1 --only <scenario>` one scenario. The first run takes minutes to prepare, so give the command ten. Docker doesn't, so a check that needs it is "not run". That includes a project's Compose services and most linters in `scripts/lint.sh`.

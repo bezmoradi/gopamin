@@ -1,6 +1,5 @@
 #!/bin/sh
 set -eu
-. "$(dirname "$0")/ci-sandbox.sh"
 . "$(dirname "$0")/project.sh"
 . "$(dirname "$0")/generate-common.sh"
 no_links

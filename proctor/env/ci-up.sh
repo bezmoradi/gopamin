@@ -34,7 +34,7 @@ label="io.github.bezmoradi.gopamin.sandbox=$id"
 gocache="gopamin-sandbox-gocache-$id"
 cache="$subject/modcache"
 envdir="$checkout/proctor/env"
-for v in "$docker" "$home" "$cache" "$envdir" "$label" "$gocache"; do
+for v in "$docker" "$HOME" "$home" "$cache" "$envdir" "$label" "$gocache"; do
 	printf '%s' "$v" | grep -qE '^[A-Za-z0-9/._:=-]+$' || fail "$v can't be written into the sandbox"
 done
 ctx="$home/image"
@@ -75,6 +75,7 @@ work="$home/work"
 mkdir -p "$home/bin" "$work"
 cat >"$home/bin/sandbox" <<EOF
 #!/bin/sh
+export HOME="$HOME"
 program=\${1:-}
 case \$program in
 $home/bin/gopamin | $envdir/*) ;;
@@ -89,7 +90,7 @@ $work/*) ;;
 *) here=/tmp ;;
 esac
 names=\$(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' | grep -vxE 'PATH|HOME|TMPDIR|PWD|OLDPWD|SHLVL|_')
-set -- --env GOPAMIN_SANDBOX=1 --env GOSUMDB=off "$built" "\$@"
+set -- --env GOSUMDB=off "$built" "\$@"
 if [ "\$program" = "$envdir/generate-vet.sh" ]; then
 	set -- --mount "type=volume,src=$gocache,dst=/tmp/gopamin-proctor/gocache" "\$@"
 fi
