@@ -46,8 +46,12 @@ if [ -s "$warm/offline.failed" ]; then
 	generate offline "$warm/missing"
 	for mode in online offline; do
 		if [ -s "$warm/$mode.failed" ]; then
-			echo "prepare: $mode generation failed for these shapes (logs in $warm/$mode):" >&2
+			echo "prepare: $mode generation failed for these shapes (logs in $warm/$mode, their ends below):" >&2
 			grep -v ' ok$' "$warm/$mode.results" >&2
+			sed -n 's/.* failed, see //p' "$warm/$mode.results" | while IFS= read -r log; do
+				echo "prepare: the end of $log:"
+				tail -n 5 "$log"
+			done >&2
 			exit 1
 		fi
 	done
