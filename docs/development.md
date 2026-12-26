@@ -28,12 +28,45 @@ It runs every check that a machine can, with the same scripts as CI, and goes on
 | Eight generated projects, each with `make check` | `sh scripts/check-generated.sh` |
 | Release archives | `sh scripts/rehearse-release.sh` |
 | The Proctor suite | `sh proctor/env/run.sh` |
+| The Proctor suite as the pipeline runs it, on Linux | `sh proctor/env/rehearse.sh` |
 
 There are no unit tests. After a change to the templates or the scaffolder, also generate the shapes it reaches: [CLAUDE.md](../CLAUDE.md#testing) says which checks and shapes, and [how to write scenarios](../CLAUDE.md#proctor).
 
 The files `.typos.toml`, `.gitleaks.toml` and `.markdownlint-cli2.jsonc` hold the linters' settings. The scripts make each linter read only its own file, so a settings or ignore file elsewhere changes nothing. Allow a false alarm there, by its exact value and path; `typos` can match only a file name. If the secret scan finds a real secret, revoke it first, and don't write it in an issue or a pull request.
 
 CI runs these checks on every pull request, on every push to `main`, every Monday at 06:17 UTC and when someone starts it by hand. On Mondays it meets what changed outside this repository: new vulnerabilities, and new versions of the modules that generated projects install.
+
+## The suite here and in the pipeline
+
+`sh proctor/env/run.sh` runs gopamin directly on your machine, which is quick. The pipeline runs it in a sandbox. Before you push a change to `proctor/`, to a template or to the scaffolder, also run the suite the pipeline's way:
+
+```sh
+sh proctor/env/rehearse.sh
+```
+
+It does what the `build` and `verify` jobs of `proctor.yml` do, with the same scripts and the same image: it fills an empty module cache, builds the sandbox and runs `proctor run --authoritative --rehearse` on the commit you have checked out. It takes several minutes and needs Linux, Docker, the network, an up-to-date `origin/main` and no uncommitted changes. `verify.sh` doesn't run it. Arguments go to Proctor. When the commit changes `proctor/`, add the approval that the owner's `review-override` label gives in the pipeline:
+
+```sh
+sh proctor/env/rehearse.sh --approved-head "$(git rev-parse HEAD)"
+```
+
+It refuses to run on a Mac, because the sandbox image gets this machine's own Go and gopamin, and a Mac's don't run in a Linux container.
+
+These differences between the two runs remain:
+
+| `run.sh` | Pipeline and `rehearse.sh` | What can go wrong |
+| --- | --- | --- |
+| The machine's `sh`, `awk`, `sed`, `find`, `perl`, Git and C compiler | Those of the pinned Ubuntu image | A script that needs one system's tool. Keep `proctor/env/` to POSIX `sh` and `awk` |
+| A file system that may ignore case, as on a Mac | One that doesn't | A wrong case in a path passes on the Mac. Use lower-case ids ([CLAUDE.md](../CLAUDE.md#writing-scenarios)) |
+| Reaches the network, though Go doesn't: `GOPROXY=off` | Loopback only | A command that quietly needs the network |
+| A module cache that every checkout shares and that keeps old modules | An empty one, filled from `shapes.txt` alone | A scenario whose shape isn't in `shapes.txt` passes here |
+| Build caches that stay | `generate-start` compiles from nothing each time | A step that is quick here comes near its time limit there. Every command gets 180 s |
+| Commands start at once | Each command starts a container, often on a slower machine | A claim about time. `sh scripts/lint.sh measured` refuses those |
+| A user who can write anywhere they may | A read-only system, where only `work/`, the temporary folder and the instance's folder are writable | A command that writes elsewhere |
+| `TMPDIR` as you set it | `/tmp` | A claim on text that holds the path: never make one |
+| The files as they are, with their own environment scripts | A commit, with the base commit's environment scripts until the owner approves the head | A file you forgot to commit, or a changed environment script that isn't used yet |
+
+`HOME` isn't on the list: each local instance gets an empty one, so your Git identity and Go settings don't reach the suite. Only GitHub can check the job's identity, `CODEOWNERS` and the verdict.
 
 ## Git hooks
 
@@ -106,9 +139,9 @@ A pull request must be up to date with `main` and is squashed, so the commit on 
 
 ## Dependencies
 
-Dependabot (`.github/dependabot.yml`) proposes updates once a week for the workflows' actions, which are pinned to full commit SHAs, and for Gopamin's own Go modules, each in one grouped pull request, after a version has been out for seven days. It can't see the versions Gopamin writes into generated projects, or the CI sandbox image, so those are raised by hand: `modulePins` and `securityFloor` in `internal/scaffolder/versions.go`, the tool versions in `makefile.tmpl`, the images in `docker-compose.tmpl` and the Dockerfile template, the action commits in `github-ci.tmpl`, the linters in `scripts/lint.sh`, `scripts/check-go.sh`'s govulncheck, and `SANDBOX_BASE_IMAGE` in `proctor.yml`.
+Dependabot (`.github/dependabot.yml`) proposes updates every three months, on the first day of January, April, July and October, for the workflows' actions, which are pinned to full commit SHAs, and for Gopamin's own Go modules, each in one grouped pull request, after a version has been out for seven days. It can't see the versions Gopamin writes into generated projects, or the CI sandbox image, so those are raised by hand: `modulePins` and `securityFloor` in `internal/scaffolder/versions.go`, the tool versions in `makefile.tmpl`, the images in `docker-compose.tmpl` and the Dockerfile template, the action commits in `github-ci.tmpl`, the linters in `scripts/lint.sh`, `scripts/check-go.sh`'s govulncheck, and `SANDBOX_BASE_IMAGE` in `proctor.yml`.
 
-A Dependabot pull request that changes `.github/` still needs the owner's `review-override` label.
+A new version, also one that fixes a security problem, can wait up to three months for its pull request, so make an urgent update by hand. A Dependabot pull request that changes `.github/` still needs the owner's `review-override` label.
 
 ## Build a release locally
 

@@ -18,7 +18,7 @@ defaults:
     shell: bash
 
 env:
-  PROCTOR_SERIES: "0.24"
+  PROCTOR_SERIES: "0.27"
   OWNER: bezmoradi
   SANDBOX_BASE_IMAGE: docker.io/library/buildpack-deps:resolute@sha256:ccc22d6d902960f8ce4c118f62c63e85cd8ea58203f9726aadb312abef6699dc
 

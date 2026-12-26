@@ -116,6 +116,11 @@ lint_markdown() {
 	xargs -0 docker run --rm --network none --volume "$scratch/pages:/src:ro" --workdir /src "$markdownlint" <"$scratch/files"
 }
 
+lint_measured() {
+	list_files 'proctor/specs/*'
+	xargs -0 awk '/\$\.(duration_ms|cpu_user_ms|cpu_system_ms|max_rss_kib)/ { print FILENAME ":" FNR ": " $0; found = 1 } END { exit found }' <"$scratch/files" || stop "a specification claims a time, CPU or memory figure, which measures the machine too; have the command's script reach a verdict that a slow machine can't change, as proctor/env/edges-update-check.sh does"
+}
+
 lint_tests() {
 	find . -path ./.git -prune -o \( -name '*_test.go' -o -name '*_test.tmpl' -o -name testdata \) -print >"$scratch/tests" || stop "can't search the checkout" 2
 	[ ! -s "$scratch/tests" ] || {
@@ -142,6 +147,9 @@ links)
 markdown)
 	lint_markdown
 	;;
+measured)
+	lint_measured
+	;;
 secrets)
 	lint_secrets
 	;;
@@ -159,6 +167,6 @@ zizmor)
 	docker run --rm --env GH_TOKEN --volume "$root:/src:ro" --workdir /src "$zizmor" --config .github/zizmor.yml --collect all --strict-collection --no-progress --color never .github
 	;;
 *)
-	stop "usage: scripts/lint.sh actionlint|generated-ci|go|links|markdown|secrets|shell|spelling|tests|zizmor" 2
+	stop "usage: scripts/lint.sh actionlint|generated-ci|go|links|markdown|measured|secrets|shell|spelling|tests|zizmor" 2
 	;;
 esac

@@ -11,7 +11,7 @@ defaults:
     shell: bash
 
 env:
-  PROCTOR_SERIES: "0.24"
+  PROCTOR_SERIES: "0.27"
 
 jobs:
   block:

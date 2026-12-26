@@ -38,7 +38,7 @@ scenarios:
             $.stdout_text: '(?s)Create a new project\n\nUsage:\n  gopamin new \[flags\]\n\nExamples:\n.*\n\nFlags:\n  -p, --api-style string +\S[^\n]*\n(?: {31}[^\n]*\n)*      --audit +\S[^\n]*\n(?: {31}[^\n]*\n)*  -a, --auth string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -b, --broker string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -c, --ci string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -d, --database string +\S[^\n]*\n(?: {31}[^\n]*\n)*      --dir string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -h, --help +help for new\n  -n, --name string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -o, --observability string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -s, --openapi string +\S[^\n]*\n(?: {31}[^\n]*\n)*  -t, --type string +\S[^\n]*\n(?: {31}[^\n]*\n)*'
 
   - id: bas-004
-    name: gopamin new writes a hello-world project with its module, entry point, architecture lint, Makefile and AGENTS.md, and no Dockerfile
+    name: gopamin new writes a hello-world project with its module, entry point, architecture lint, Makefile and AGENTS.md, a LICENSE that keeps <YOUR_NAME> when git has no user.name, and no Dockerfile
     steps:
       - id: generate
         do: cli.run
@@ -77,6 +77,12 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_text: "module hello-${run.id}\n\ngo 1.27.5\n"
+      - id: license
+        do: cli.run
+        with: { command: read, args: ["hello-${run.id}", LICENSE] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)MIT License\n\nCopyright \(c\) 20[0-9]{2} <YOUR_NAME>\n.*' }
     cleanup:
       - id: remove
         do: cli.run
