@@ -48,5 +48,19 @@ if [ -n "$change" ]; then
 	mv .env.new .env
 fi
 status=0
-env -i PATH="$PATH" HOME="$copy" perl -e 'alarm 20; exec @ARGV or die "exec: $!\n"' ./app.bin || status=$?
+env -i PATH="$PATH" HOME="$copy" perl -e '
+	my $app = fork // die "fork: $!\n";
+	if (!$app) {
+		exec @ARGV or die "exec: $!\n";
+	}
+	$SIG{ALRM} = sub {
+		kill "KILL", $app;
+		waitpid $app, 0;
+		print STDERR "generate-start: the app started, so it was stopped after 20 s\n";
+		exit 124;
+	};
+	alarm 20;
+	waitpid $app, 0;
+	exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+' ./app.bin || status=$?
 exit "$status"
