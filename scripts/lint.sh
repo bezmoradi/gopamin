@@ -122,10 +122,10 @@ lint_measured() {
 }
 
 lint_tests() {
-	find . -path ./.git -prune -o \( -name '*_test.go' -o -name '*_test.tmpl' -o -name testdata \) -print >"$scratch/tests" || stop "can't search the checkout" 2
+	find . \( -path ./.git -o -path ./.worktrees \) -prune -o \( -name '*_test.go' -o -name '*_test.tmpl' -o -name testdata \) -print >"$scratch/tests" || stop "can't search the checkout" 2
 	[ ! -s "$scratch/tests" ] || {
 		cat "$scratch/tests"
-		stop "gopamin and the projects it generates have no unit tests (CLAUDE.md, Testing)"
+		stop "gopamin and the projects it generates have no unit tests (AGENTS.md, Testing)"
 	}
 }
 

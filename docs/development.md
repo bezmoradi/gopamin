@@ -1,6 +1,6 @@
 # Development
 
-This page is for working on Gopamin itself. [CLAUDE.md](../CLAUDE.md) holds the design, the recipe tables and the conventions.
+This page is for working on Gopamin itself. [AGENTS.md](../AGENTS.md) holds the conventions and says where the rules for each folder are.
 
 ## Build from source
 
@@ -30,7 +30,7 @@ It runs every check that a machine can, with the same scripts as CI, and goes on
 | The Proctor suite | `sh proctor/env/run.sh` |
 | The Proctor suite as the pipeline runs it, on Linux | `sh proctor/env/rehearse.sh` |
 
-There are no unit tests. After a change to the templates or the scaffolder, also generate the shapes it reaches: [CLAUDE.md](../CLAUDE.md#testing) says which checks and shapes, and [how to write scenarios](../CLAUDE.md#proctor).
+There are no unit tests. After a change to the templates or the scaffolder, also generate the shapes it reaches: [internal/AGENTS.md](../internal/AGENTS.md#checking-a-change-here) says which checks and shapes, and [proctor/AGENTS.md](../proctor/AGENTS.md#writing-scenarios) how to write scenarios.
 
 The files `.typos.toml`, `.gitleaks.toml` and `.markdownlint-cli2.jsonc` hold the linters' settings. The scripts make each linter read only its own file, so a settings or ignore file elsewhere changes nothing. Allow a false alarm there, by its exact value and path; `typos` can match only a file name. If the secret scan finds a real secret, revoke it first, and don't write it in an issue or a pull request.
 
@@ -57,7 +57,7 @@ These differences between the two runs remain:
 | `run.sh` | Pipeline and `rehearse.sh` | What can go wrong |
 | --- | --- | --- |
 | The machine's `sh`, `awk`, `sed`, `find`, `perl`, Git and C compiler | Those of the pinned Ubuntu image | A script that needs one system's tool. Keep `proctor/env/` to POSIX `sh` and `awk` |
-| A file system that may ignore case, as on a Mac | One that doesn't | A wrong case in a path passes on the Mac. Use lower-case ids ([CLAUDE.md](../CLAUDE.md#writing-scenarios)) |
+| A file system that may ignore case, as on a Mac | One that doesn't | A wrong case in a path passes on the Mac. Use lower-case ids ([proctor/AGENTS.md](../proctor/AGENTS.md#writing-scenarios)) |
 | Reaches the network, though Go doesn't: `GOPROXY=off` | Loopback only | A command that quietly needs the network |
 | A module cache that every checkout shares and that keeps old modules | An empty one, filled from `shapes.txt` alone | A scenario whose shape isn't in `shapes.txt` passes here |
 | Build caches that stay | `generate-start` compiles from nothing each time | A step that is quick here comes near its time limit there. Every command gets 180 s |
@@ -93,7 +93,7 @@ A patch release holds no breaking change: the release workflow refuses it when a
 
 ## Comments
 
-No file here carries a comment or a lint suppression, apart from the few lines [CLAUDE.md](../CLAUDE.md#conventions) names. One command checks it, and so do CI and the `pre-commit` hook:
+No file here carries a comment or a lint suppression, apart from the few lines [AGENTS.md](../AGENTS.md#conventions) names. One command checks it, and so do CI and the `pre-commit` hook:
 
 ```sh
 go run ./internal/nocomments
