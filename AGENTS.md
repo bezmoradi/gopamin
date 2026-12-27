@@ -3,7 +3,7 @@
 Instructions for every coding agent and contributor, whatever tool they use. This page holds what applies everywhere; read the page for a folder before you change something in it.
 
 | Before you change | Read |
-|---|---|
+| --- | --- |
 | the CLI, the scaffolder, a template or a pinned module | [internal/AGENTS.md](internal/AGENTS.md) |
 | a specification, or a script in `proctor/env/` | [proctor/AGENTS.md](proctor/AGENTS.md) |
 | a workflow, a required check or a ruleset | [.github/AGENTS.md](.github/AGENTS.md) |
