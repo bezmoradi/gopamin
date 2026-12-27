@@ -15,6 +15,7 @@ tr '\n\0' '\001\n' <"$scratch/listed" >"$scratch/files"
 
 {
 	awk '/[^A-Za-z0-9._\/-]/ || /^-/ { print $0 ": use only letters, digits, dots, hyphens, underscores and slashes in a path, and no hyphen at its start" }' "$scratch/files"
+	awk '/(^|\/)CLAUDE\.md$/ || /^\.claude\// { print $0 ": instructions for one coding agent only; write them in an AGENTS.md, which every agent reads" }' "$scratch/files"
 	awk '{ key = tolower($0) } key in seen { print $0 ": differs from " seen[key] " only by case" } { seen[key] = $0 }' "$scratch/files"
 	while IFS= read -r file; do
 		[ -f "$file" ] || continue
@@ -31,4 +32,4 @@ if [ -s "$scratch/problems" ]; then
 	cat "$scratch/problems"
 	exit 1
 fi
-echo "check-files: sizes, line endings, conflict markers and paths are fine"
+echo "check-files: sizes, line endings, conflict markers, paths and agent instructions are fine"

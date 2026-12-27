@@ -1,6 +1,5 @@
 .DS_Store
-.claude/*
-!.claude/settings.json
+/.worktrees/
 CLAUDE.local.md
 /gopamin
 /dist/
